@@ -10,6 +10,8 @@
     "stub": "node dev-stub/server.mjs"
   },
   "dependencies": {
+    "dompurify": "^3.5.0",
+    "marked": "^18.4.0",
     "monaco-editor": "^0.57.0",
     "reka-ui": "^2.11.0",
     "uplot": "^1.6.32",
@@ -17,6 +19,7 @@
     "vue-router": "4"
   },
   "devDependencies": {
+    "@types/dompurify": "^3.2.0",
     "@types/node": "^24.19.2",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vue/tsconfig": "^0.9.1",

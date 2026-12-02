@@ -46,6 +46,7 @@ let originalEtag = ''
 /* ---- 通用 ---- */
 
 const version = ref('')
+const packageId = ref('')
 const author = ref('')
 const description = ref('')
 const main = ref('')
@@ -90,7 +91,8 @@ onMounted(async () => {
     originalLines = file.text.split(/\r?\n/)
     originalEtag = file.etag
     version.value = readTopString(originalLines, 'version') ?? ''
-    author.value = readTopString(originalLines, 'author') ?? ''
+    packageId.value = readTopString(originalLines, 'package_id') ?? props.macro.packageId ?? ''
+    author.value = readTopString(originalLines, 'author') ?? props.macro.author ?? ''
     description.value = readTopString(originalLines, 'description') ?? ''
     main.value = readTopString(originalLines, 'main') ?? ''
 
@@ -303,7 +305,6 @@ async function save(): Promise<void> {
   try {
     const lines = [...originalLines]
     setTopString(lines, 'version', version.value.trim())
-    setTopString(lines, 'author', author.value.trim())
     setTopString(lines, 'description', description.value.trim())
     setTopString(lines, 'main', main.value.trim())
     if (props.macro.category === 'keypress') {
@@ -408,15 +409,24 @@ async function save(): Promise<void> {
           spellcheck="false"
         />
       </div>
-      <div class="field-grid">
-        <div class="field">
-          <label>版本</label>
-          <input v-model="version" placeholder="1.0.0" spellcheck="false" />
+      <div class="identity-banner">
+        <div class="id-item">
+          <span class="id-label">package_id</span>
+          <code class="id-val">{{ packageId || `${author}.${macro.name}` }}</code>
         </div>
-        <div class="field">
-          <label>作者</label>
-          <input v-model="author" placeholder="作者" spellcheck="false" />
+        <div class="id-item">
+          <span class="id-label">author</span>
+          <code class="id-val">{{ author }}</code>
         </div>
+        <div class="id-item">
+          <span class="id-label">name</span>
+          <code class="id-val">{{ macro.name }}</code>
+        </div>
+        <span class="hint">包身份与宏目录名强绑定，不可原地修改。</span>
+      </div>
+      <div class="field">
+        <label>版本</label>
+        <input v-model="version" placeholder="1.0.0" spellcheck="false" />
       </div>
 
       <!-- 按键宏 -->
@@ -470,7 +480,7 @@ async function save(): Promise<void> {
         </div>
       </template>
 
-      <p class="hint">其余字段（name/license/permissions 等）直接在 neomacro.yml 里编辑。</p>
+      <p class="hint">其余字段（license/homepage/permissions 等）直接在 neomacro.yml 里编辑。</p>
     </template>
     <p v-if="serverError" class="error-text">{{ serverError }}</p>
     <template #footer>
@@ -508,6 +518,33 @@ async function save(): Promise<void> {
 .field-grid {
   display: flex;
   gap: 10px;
+}
+
+.identity-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+}
+
+.id-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.id-label {
+  color: var(--text-3);
+}
+
+.id-val {
+  font-family: var(--font-mono);
+  color: var(--text-2);
 }
 
 .field-grid .field {

@@ -13,6 +13,7 @@ import type {
   LogEntry,
   MacroStateEvent,
   MacrosChangedEvent,
+  MarketplaceChangedEvent,
   MemorySample,
   NetworkEntry,
   TaskEntry,
@@ -63,6 +64,7 @@ export class SseManager {
   private memoryHandlers = new Set<Handler<MemorySample>>()
   private macroStateHandlers = new Set<Handler<MacroStateEvent>>()
   private macrosChangedHandlers = new Set<Handler<MacrosChangedEvent>>()
+  private marketplaceChangedHandlers = new Set<Handler<MarketplaceChangedEvent>>()
   private taskStateHandlers = new Set<Handler<TaskEntry>>()
   private fileChangedHandlers = new Set<Handler<FileChangedEvent>>()
   private configChangedHandlers = new Set<Handler<ConfigChangedEvent>>()
@@ -103,6 +105,11 @@ export class SseManager {
   onMacrosChanged(fn: Handler<MacrosChangedEvent>): () => void {
     this.macrosChangedHandlers.add(fn)
     return () => this.macrosChangedHandlers.delete(fn)
+  }
+
+  onMarketplaceChanged(fn: Handler<MarketplaceChangedEvent>): () => void {
+    this.marketplaceChangedHandlers.add(fn)
+    return () => this.marketplaceChangedHandlers.delete(fn)
   }
 
   onTaskState(fn: Handler<TaskEntry>): () => void {
@@ -221,6 +228,9 @@ export class SseManager {
     source.addEventListener('macros:changed', (e) =>
       this.dispatch(this.macrosChangedHandlers, e.data),
     )
+    source.addEventListener('marketplace:changed', (e) =>
+      this.dispatch(this.marketplaceChangedHandlers, e.data),
+    )
     source.addEventListener('memory:sample', (e) => this.dispatch(this.memoryHandlers, e.data))
     source.addEventListener('task:state', (e) => this.dispatch(this.taskStateHandlers, e.data))
     source.addEventListener('file:changed', (e) => this.dispatch(this.fileChangedHandlers, e.data))
@@ -295,6 +305,8 @@ export class SseManager {
         return this.dispatch(this.macroStateHandlers, data)
       case 'macros:changed':
         return this.dispatch(this.macrosChangedHandlers, data)
+      case 'marketplace:changed':
+        return this.dispatch(this.marketplaceChangedHandlers, data)
       case 'memory:sample':
         return this.dispatch(this.memoryHandlers, data)
       case 'task:state':

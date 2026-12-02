@@ -80,6 +80,7 @@ const items = computed(() => {
     if (!q) return true
     return (
       m.name.toLowerCase().includes(q) ||
+      (m.packageId ?? '').toLowerCase().includes(q) ||
       m.id.toLowerCase().includes(q) ||
       (m.key ?? '').toLowerCase().includes(q)
     )
@@ -226,8 +227,10 @@ async function openErrorFile(m: MacroView): Promise<void> {
 }
 
 function rowTitle(m: MacroView): string {
+  const pkg = m.packageId || m.id.split('/')[1] || m.name
   const parts = [
-    m.id,
+    `package_id: ${pkg}`,
+    `目录: ${m.id}`,
     `v${m.version} · ${m.author}`,
     `生命周期：${LIFECYCLE_LABELS[m.lifecycle]}`,
     `权限：${m.permissions.length ? m.permissions.join(', ') : '无'}`,
@@ -594,7 +597,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
                 :class="{ open: expandedIds.has(row.macro.id) }"
               />
               <AppIcon name="folder" :size="14" class="folder-icon" />
-              <span class="name">{{ row.macro.name }}</span>
+              <span class="name">{{ row.macro.packageId || row.macro.name }}</span>
 
               <span class="row-actions" @click.stop>
                 <button class="action-btn" title="新建文件" @click="startEdit(row.macro.id, '', 'new-file')">

@@ -47,7 +47,9 @@ export interface LocatedError {
 }
 
 export interface MacroView {
-  id: string // category/name
+  id: string // category/package_id
+  /** 全局唯一包身份（author.name）；旧版 mod 缺省时由调用方回退 */
+  packageId?: string
   category: MacroCategory
   name: string
   version: string
@@ -315,9 +317,10 @@ export interface MemoryResponse {
   lastSeq: number
 }
 
-/** W2 契约：新建宏脚手架 */
+/** W2 契约：新建宏脚手架（author 与 name 均为 [a-z0-9_]{1,64}，合成 package_id = author.name） */
 export interface CreateMacroRequest {
   category: MacroCategory
+  author: string
   name: string
   description?: string
 }
@@ -405,11 +408,16 @@ export type SseEventName =
   | 'network'
   | 'macro:state'
   | 'macros:changed'
+  | 'marketplace:changed'
   | 'config:changed'
   | 'file:changed'
   | 'pairing:pending'
   | 'update:available'
   | 'server:shutdown'
+
+export interface MarketplaceChangedEvent {
+  reason: string
+}
 
 export interface MacroStateEvent {
   id: string

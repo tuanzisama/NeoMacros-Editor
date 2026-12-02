@@ -67,6 +67,7 @@ export const filteredByCategory = computed(() => {
       if (!q) return true
       return (
         m.name.toLowerCase().includes(q) ||
+        (m.packageId ?? '').toLowerCase().includes(q) ||
         m.id.toLowerCase().includes(q) ||
         (m.key ?? '').toLowerCase().includes(q)
       )
@@ -135,11 +136,29 @@ export async function remove(id: string): Promise<void> {
   expandedIds.delete(id)
 }
 
-/** 名称校验（§5.4：非空、[A-Za-z0-9_-]、跨目录唯一） */
+/** 身份标识校验（author / name 通用：[a-z0-9_]{1,64}） */
+export function validateSlug(value: string, label: string): string {
+  if (!value) return `${label}不能为空`
+  if (value.length > 64) return `${label}不能超过 64 个字符`
+  if (!/^[a-z0-9_]+$/.test(value)) return `${label}仅允许小写英文字母、数字和下划线`
+  return ''
+}
+
+/** 名称校验（非空、[a-z0-9_]{1,64}、跨目录唯一） */
 export function validateName(name: string, ignoreId?: string): string {
-  if (!name) return '名称不能为空'
-  if (!/^[A-Za-z0-9_-]+$/.test(name)) return '仅允许字母、数字、下划线和连字符'
+  const slugErr = validateSlug(name, '名称')
+  if (slugErr) return slugErr
   if (macros.macros.some((m) => m.name === name && m.id !== ignoreId)) return '名称已存在（跨分类唯一）'
+  return ''
+}
+
+/** 包 ID 唯一性校验（author.name） */
+export function validatePackageId(author: string, name: string): string {
+  if (!author || !name) return ''
+  const pkgId = `${author}.${name}`
+  if (macros.macros.some((m) => (m.packageId ?? m.id.split('/')[1]) === pkgId)) {
+    return `包 ID ${pkgId} 已存在`
+  }
   return ''
 }
 

@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { workspace, selectActivity } from '@/stores/workspace'
 import { macros, hasError } from '@/stores/macros'
+import { marketplace } from '@/stores/marketplace'
 import type { MacroCategory } from '@/types/api'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
@@ -21,6 +22,7 @@ const categories = computed(() =>
 )
 
 const others = [
+  { id: 'marketplace', icon: 'marketplace', label: '脚本市场' },
   { id: 'tasks', icon: 'tasks', label: '任务管理器' },
   { id: 'memory', icon: 'memory', label: '内存' },
   { id: 'settings', icon: 'settings', label: '设置' },
@@ -55,6 +57,11 @@ const others = [
       @click="selectActivity(item.id)"
     >
       <AppIcon :name="item.icon" :size="20" />
+      <span
+        v-if="item.id === 'marketplace' && marketplace.updatableCount > 0"
+        class="badge upd"
+        :title="`${marketplace.updatableCount} 个脚本有可用更新`"
+      >{{ marketplace.updatableCount > 9 ? '9+' : marketplace.updatableCount }}</span>
     </button>
   </nav>
 </template>
@@ -117,5 +124,10 @@ const others = [
 .badge.err {
   background: var(--danger);
   color: var(--on-danger);
+}
+
+.badge.upd {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 </style>

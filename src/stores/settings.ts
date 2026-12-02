@@ -27,6 +27,8 @@ export interface PanelSettings {
   checkJs: boolean
   /** 任务管理器可见列（id 列表；null = 全部默认列） */
   taskColumns: string[] | null
+  /** 新建宏时记忆的上次作者标识（[a-z0-9_]+） */
+  defaultAuthor: string
 }
 
 const DEFAULTS: PanelSettings = {
@@ -41,6 +43,7 @@ const DEFAULTS: PanelSettings = {
   minimap: true,
   checkJs: false,
   taskColumns: null,
+  defaultAuthor: '',
 }
 
 const KEY = 'neomacros-panel-settings-v1'

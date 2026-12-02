@@ -16,6 +16,8 @@ const ConnectView = (): Promise<typeof import('@/components/connect/ConnectView.
   import('@/components/connect/ConnectView.vue')
 const EditorArea = (): Promise<typeof import('@/components/editor/EditorArea.vue')> =>
   import('@/components/editor/EditorArea.vue')
+const MarketplaceView = (): Promise<typeof import('@/components/marketplace/MarketplaceView.vue')> =>
+  import('@/components/marketplace/MarketplaceView.vue')
 const TaskManagerView = (): Promise<typeof import('@/components/tasks/TaskManagerView.vue')> =>
   import('@/components/tasks/TaskManagerView.vue')
 const MemoryManagerView = (): Promise<typeof import('@/components/memory/MemoryManagerView.vue')> =>
@@ -35,6 +37,12 @@ export const router = createRouter({
       path: '/editor/:category(keypress|event|services)',
       name: 'editor',
       component: EditorArea,
+    },
+    { path: '/marketplace', name: 'marketplace', component: MarketplaceView },
+    {
+      path: '/marketplace/:sourceId/:scriptId',
+      name: 'marketplace-detail',
+      component: MarketplaceView,
     },
     { path: '/tasks', name: 'tasks', component: TaskManagerView },
     { path: '/memory', name: 'memory', component: MemoryManagerView },
@@ -66,6 +74,9 @@ router.afterEach((to) => {
     workspace.activity = category
     workspace.lastCategory = category
     workspace.mainSpecial = null
+  } else if (to.name === 'marketplace' || to.name === 'marketplace-detail') {
+    workspace.activity = 'marketplace'
+    workspace.mainSpecial = 'marketplace'
   } else if (to.name === 'tasks' || to.name === 'memory' || to.name === 'settings' || to.name === 'about') {
     workspace.activity = to.name
     workspace.mainSpecial = to.name

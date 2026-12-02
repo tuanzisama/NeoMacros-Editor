@@ -39,6 +39,7 @@ import { startNetwork, stopNetwork, bindNetworkSse } from '@/stores/network'
 import { startMemory, stopMemory, bindMemorySse } from '@/stores/memory'
 import { startTasks, stopTasks, bindTasksSse } from '@/stores/tasks'
 import { bindUpdateSse } from '@/stores/updates'
+import { bindMarketplaceSse, loadInstalled as loadMarketplaceInstalled } from '@/stores/marketplace'
 import { sse } from '@/api/sse'
 
 const route = useRoute()
@@ -53,6 +54,7 @@ bindNetworkSse()
 bindMemorySse()
 bindTasksSse()
 bindUpdateSse()
+bindMarketplaceSse()
 
 /** 侧栏只在编辑器路由出现（tasks/settings/about 主区无侧栏） */
 const onEditorRoute = computed(() => route.name === 'editor')
@@ -108,6 +110,7 @@ async function onOnline(): Promise<void> {
   startNetwork()
   startMemory()
   startTasks()
+  void loadMarketplaceInstalled()
 }
 
 /** 深链引导：host 连接 + token 自动配对（§2 深链无 file 参数，直达文件由编辑器内路由实现） */

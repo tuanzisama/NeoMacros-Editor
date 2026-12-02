@@ -5,7 +5,8 @@ import { connection, connect as apiConnect, forgetDevice } from '@/stores/connec
 import { macros } from '@/stores/macros'
 import { settings, resetSettings } from '@/stores/settings'
 import { MONACO_LOCALES, LOCALE_LABELS } from '@/monaco/locale'
-import { notify, backToExplorer } from '@/stores/workspace'
+import { notify, backToExplorer, selectActivity } from '@/stores/workspace'
+import { marketplace } from '@/stores/marketplace'
 import { listDevices, revokeDevice } from '@/api/endpoints'
 import type { DeviceRecord } from '@/types/api'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -218,6 +219,30 @@ function fmtUptime(ms: number): string {
         <div class="opt-row">
           <span class="grow" />
           <button class="btn btn-ghost" @click="resetSettings">恢复默认</button>
+        </div>
+      </section>
+
+      <!-- 脚本市场 -->
+      <section class="card">
+        <h2>脚本市场</h2>
+        <p class="hint">
+          支持配置多个静态/动态 Marketplace 来源（含私有源自定义请求头），源列表保存在本机 Mod 配置中，多浏览器共享。
+        </p>
+        <div class="row">
+          <button
+            class="btn btn-primary"
+            @click="selectActivity('marketplace')"
+          >
+            <AppIcon name="marketplace" :size="14" />
+            打开脚本市场
+          </button>
+          <button
+            class="btn btn-ghost"
+            @click="marketplace.showSourcesModal = true; selectActivity('marketplace')"
+          >
+            <AppIcon name="globe" :size="14" />
+            管理市场来源
+          </button>
         </div>
       </section>
 
