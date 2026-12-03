@@ -413,7 +413,14 @@ export type SseEventName =
   | 'file:changed'
   | 'pairing:pending'
   | 'update:available'
+  | 'device:revoked'
   | 'server:shutdown'
+
+/** 当前设备在游戏端被撤销信任（断开前由服务端定向推送） */
+export interface DeviceRevokedEvent {
+  deviceId?: string
+  reason?: string
+}
 
 export interface MarketplaceChangedEvent {
   reason: string

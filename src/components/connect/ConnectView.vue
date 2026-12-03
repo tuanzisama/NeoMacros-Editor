@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import {
+  cancelPairing,
   connection,
   connect as apiConnect,
   pair,
@@ -22,11 +23,15 @@ watch(
   },
 )
 
-// 深链带入的 token 回填到输入框
+// 深链带入的 token 回填到输入框；被清空/吊销时同步清除，避免复用旧 token
 watch(
   () => connection.pendingPairToken,
   (t) => {
-    if (t && !tokenInput.value.trim()) tokenInput.value = t
+    if (t) {
+      if (!tokenInput.value.trim()) tokenInput.value = t
+    } else {
+      tokenInput.value = ''
+    }
   },
 )
 
@@ -70,6 +75,17 @@ async function doConnect(): Promise<void> {
     connecting.value = false
   }
 }
+
+function cancelWaiting(): void {
+  cancelPairing()
+  waitingConfirm.value = false
+}
+
+onUnmounted(() => {
+  if (waitingConfirm.value) {
+    cancelPairing()
+  }
+})
 </script>
 
 <template>
@@ -95,9 +111,17 @@ async function doConnect(): Promise<void> {
         spellcheck="false"
         @keydown.enter="doConnect"
       />
-      <button class="btn btn-primary connect-btn" :disabled="!canSubmit" @click="doConnect">
-        {{ buttonLabel }}
-      </button>
+      <div class="btn-row">
+        <button class="btn btn-primary connect-btn" :disabled="!canSubmit" @click="doConnect">
+          {{ buttonLabel }}
+        </button>
+        <button v-if="waitingConfirm" class="btn btn-ghost" @click="cancelWaiting">
+          取消
+        </button>
+      </div>
+      <p v-if="waitingConfirm" class="note-text">
+        请在游戏内确认配对请求（主菜单/游戏中会弹出确认窗口，也可在面板「配对列表」中审批）。
+      </p>
       <p v-if="connection.status === 'reconnecting'" class="note-text">
         游戏离线，自动重连中…（服务恢复后自动上线）
       </p>
@@ -155,7 +179,13 @@ h1 {
   font-size: 12px;
 }
 
+.btn-row {
+  display: flex;
+  gap: 8px;
+}
+
 .connect-btn {
+  flex: 1;
   justify-content: center;
 }
 

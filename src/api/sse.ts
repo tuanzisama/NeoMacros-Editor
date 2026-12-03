@@ -9,6 +9,7 @@ import { eventsTicket } from './endpoints'
 import type {
   ConfigChangedEvent,
   ConsoleEntry,
+  DeviceRevokedEvent,
   FileChangedEvent,
   LogEntry,
   MacroStateEvent,
@@ -70,6 +71,7 @@ export class SseManager {
   private configChangedHandlers = new Set<Handler<ConfigChangedEvent>>()
   private pairingPendingHandlers = new Set<Handler<{ label: string }>>()
   private updateHandlers = new Set<Handler<UpdateAvailableEvent>>()
+  private revokedHandlers = new Set<Handler<DeviceRevokedEvent>>()
   private shutdownHandlers = new Set<Handler<void>>()
   private deadHandlers = new Set<Handler<void>>()
   /** 连续取票失败次数（连上即清零）；达到阈值判「服务已死」，触发 onDead */
@@ -137,6 +139,12 @@ export class SseManager {
     return () => this.updateHandlers.delete(fn)
   }
 
+  /** 当前设备在游戏端被撤销信任时触发（触发前 SSE 已停止重连） */
+  onRevoked(fn: Handler<DeviceRevokedEvent>): () => void {
+    this.revokedHandlers.add(fn)
+    return () => this.revokedHandlers.delete(fn)
+  }
+
   onShutdown(fn: Handler<void>): () => void {
     this.shutdownHandlers.add(fn)
     return () => this.shutdownHandlers.delete(fn)
@@ -155,11 +163,13 @@ export class SseManager {
     if (!client.isPaired()) return
     this.stopped = false
     this.retryDelayMs = 1000
+    this.failureStreak = 0
     void this.connect()
   }
 
   stop(): void {
     this.stopped = true
+    this.failureStreak = 0
     this.clearRetry()
     this.closeSource()
     this.status.value = 'off'
@@ -199,11 +209,19 @@ export class SseManager {
     try {
       ticket = (await eventsTicket()).ticket
     } catch {
+      if (this.stopped || !client.isPaired()) {
+        this.status.value = 'off'
+        return
+      }
       this.failureStreak++
       if (this.failureStreak >= 3) {
         for (const fn of this.deadHandlers) fn()
       }
       this.scheduleRetry()
+      return
+    }
+    if (this.stopped || !client.isPaired()) {
+      this.status.value = 'off'
       return
     }
     const source = new EventSource(`${client.baseUrl}/api/v1/events?ticket=${encodeURIComponent(ticket)}`)
@@ -237,12 +255,30 @@ export class SseManager {
     source.addEventListener('config:changed', (e) => this.dispatch(this.configChangedHandlers, e.data))
     source.addEventListener('pairing:pending', (e) => this.dispatch(this.pairingPendingHandlers, e.data))
     source.addEventListener('update:available', (e) => this.dispatch(this.updateHandlers, e.data))
+    source.addEventListener('device:revoked', (e) => this.handleRevoked(e.data))
     source.addEventListener('segment', (e) => this.onSegment(e.data))
     source.addEventListener('server:shutdown', () => {
       for (const fn of this.shutdownHandlers) fn()
       // 优雅停机：转重连态，持续探测直到服务回来
       if (!this.stopped) this.scheduleRetry()
     })
+  }
+
+  /**
+   * 收到 device:revoked 时先停止 SSE（关闭 EventSource、阻断后续 onerror 自动重连），
+   * 再通知上层清理凭据并降级，即使载荷为空或非 JSON 也不丢失撤销信号。
+   */
+  private handleRevoked(raw: string | null): void {
+    this.stop()
+    let data: DeviceRevokedEvent = {}
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as DeviceRevokedEvent
+      } catch {
+        /* 容忍空或非 JSON 载荷 */
+      }
+    }
+    for (const fn of this.revokedHandlers) fn(data)
   }
 
   /**
@@ -319,6 +355,8 @@ export class SseManager {
         return this.dispatch(this.pairingPendingHandlers, data)
       case 'update:available':
         return this.dispatch(this.updateHandlers, data)
+      case 'device:revoked':
+        return this.handleRevoked(data)
       default:
         // 未知事件名：与未注册的直发帧一样静默忽略
         return

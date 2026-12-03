@@ -20,6 +20,7 @@ import {
   connection,
   connect,
   consumeDeepLink,
+  handleDeviceRevoked,
   lastHost,
   pair,
   startReconnectLoop,
@@ -137,6 +138,11 @@ async function handleDeepLink(link: DeepLink | null): Promise<void> {
 }
 
 onMounted(async () => {
+  // 服务端显式撤销此设备信任：立即清凭据降级、保留工作区并顶部红横幅提示
+  sse.onRevoked((ev) => {
+    handleDeviceRevoked(ev.deviceId)
+    notify('此设备已在游戏内被撤销信任', 'warning')
+  })
   // 契约 §6（修订）：server:shutdown → 自愈重连，游戏重启后零操作恢复在线
   sse.onShutdown(() => {
     notify('游戏已停止，重启后自动重连', 'warning')

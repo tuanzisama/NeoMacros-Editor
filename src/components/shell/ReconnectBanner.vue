@@ -1,12 +1,17 @@
 <script setup lang="ts">
 /**
- * 重连横幅：曾连接后断线（游戏重启/网络抖动/凭据失效）期间叠在应用顶部，
- * 主区保持原界面不清屏。重连中/不可达为黄色态（自动退避重试持续进行），
- * 凭据失效为红色态（需人工介入，给「重新配对」引导）；右侧始终提供
- * 「返回连接页」的手动出口。
+ * 重连横幅：曾连接后断线（游戏重启/网络抖动/设备被撤销）期间叠在应用顶部，
+ * 主区保持原界面不清屏。重连中/等待游戏内确认显示加载态，凭据失效为红色态
+ * （提供原地「重新配对」发起免 token 审批，以及「返回连接页」手动出口）。
  */
 import { computed } from 'vue'
-import { connection } from '@/stores/connection'
+import {
+  cancelPairing,
+  connection,
+  pairWithoutToken,
+  stopReconnectLoop,
+} from '@/stores/connection'
+import { client } from '@/api/client'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
 /** 本次会话在线过且当前不在在线态才显示 */
@@ -14,11 +19,15 @@ const visible = computed(
   () => connection.sessionEstablished && connection.status !== 'online',
 )
 
-const variant = computed<'reconnecting' | 'unreachable' | 'unpaired'>(() => {
-  if (connection.status === 'unpaired') return 'unpaired'
+const variant = computed<'reconnecting' | 'unreachable' | 'pairing' | 'unpaired'>(() => {
+  if (connection.status === 'unpaired') {
+    return connection.pairing ? 'pairing' : 'unpaired'
+  }
   if (connection.status === 'unreachable') return 'unreachable'
   return 'reconnecting'
 })
+
+const showSpinner = computed(() => variant.value === 'reconnecting' || variant.value === 'pairing')
 
 const message = computed(() => {
   switch (variant.value) {
@@ -28,13 +37,35 @@ const message = computed(() => {
       return connection.error
         ? `无法连接：${connection.error}（将继续自动重试）`
         : '无法连接到游戏（将继续自动重试）'
+    case 'pairing':
+      return '已向游戏发送配对请求，请在游戏内确认…'
     case 'unpaired':
       return connection.error || '配对已失效，需要重新配对后才能继续'
   }
 })
 
+/** 在当前工作区原地发起重新配对（走本机免 token 申请，由游戏内重新审批，绝不复用旧 pairToken） */
+async function repair(): Promise<void> {
+  if (connection.pairing) return
+  if (!client.isConfigured() && connection.host) {
+    await client.configure(connection.host, null)
+  }
+  try {
+    await pairWithoutToken()
+  } catch (e) {
+    connection.error = e instanceof Error ? e.message : String(e)
+  }
+}
+
+/** 取消进行中的配对请求轮询 */
+function cancelRepair(): void {
+  cancelPairing()
+}
+
 /** 回到连接页（手动出口；主动断开态会复位 sessionEstablished） */
 function backToConnect(): void {
+  cancelPairing()
+  stopReconnectLoop()
   connection.sessionEstablished = false
 }
 </script>
@@ -46,11 +77,14 @@ function backToConnect(): void {
     :class="variant"
     role="status"
   >
-    <span v-if="variant !== 'unreachable'" class="spinner" aria-hidden="true" />
+    <span v-if="showSpinner" class="spinner" aria-hidden="true" />
     <AppIcon v-else name="warn" :size="15" />
     <span class="text">{{ message }}</span>
-    <button v-if="variant === 'unpaired'" class="banner-btn" @click="backToConnect">
+    <button v-if="variant === 'unpaired'" class="banner-btn" @click="repair">
       重新配对
+    </button>
+    <button v-if="variant === 'pairing'" class="banner-btn" @click="cancelRepair">
+      取消
     </button>
     <button class="banner-btn ghost" title="返回连接页" @click="backToConnect">
       返回连接页
@@ -77,6 +111,11 @@ function backToConnect(): void {
 
 .reconnect-banner.unreachable {
   background: color-mix(in srgb, var(--warning, #e8b339) 22%, var(--bg-chrome));
+  color: var(--text-1);
+}
+
+.reconnect-banner.pairing {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-chrome));
   color: var(--text-1);
 }
 

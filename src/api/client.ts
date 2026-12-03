@@ -51,6 +51,8 @@ export class PanelClient {
    * 返回 true = 已恢复，当前请求重签重试一次；false = 放弃，按原错误抛出。
    */
   onUnauthorized: ((message: string) => Promise<boolean>) | null = null
+  /** 签名请求鉴权通过钩子（用于丢弃已无需使用的深链待配对 token） */
+  onAuthorized: (() => void) | null = null
 
   get baseUrl(): string {
     return `http://${this.host}`
@@ -129,6 +131,9 @@ export class PanelClient {
         }
       }
       throw new ApiError(res.status, code, message, payload)
+    }
+    if (!options.unsigned && this.onAuthorized) {
+      this.onAuthorized()
     }
     return {
       status: res.status,

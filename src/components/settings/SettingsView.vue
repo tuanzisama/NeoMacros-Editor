@@ -80,10 +80,11 @@ async function forget(): Promise<void> {
 }
 
 async function revoke(id: string): Promise<void> {
+  const self = connection.device?.clientId === id
   try {
     await revokeDevice(id)
     notify(`已吊销设备 ${id}`, 'success')
-    await loadDevices()
+    if (!self) await loadDevices()
   } catch (e) {
     notify(e instanceof Error ? e.message : String(e), 'error')
   }

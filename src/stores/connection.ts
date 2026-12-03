@@ -9,7 +9,7 @@ import { getMeta, pair as apiPair, requestPair, getPairRequest } from '@/api/end
 import { deleteDevice, loadDevice, saveDevice, type StoredDevice } from '@/api/credentials'
 import { deviceLabel, generateKeypair } from '@/api/nm1'
 import { sse } from '@/api/sse'
-import type { Meta } from '@/types/api'
+import { ApiError, type Meta } from '@/types/api'
 
 export type ConnStatus =
   | 'disconnected'
@@ -185,37 +185,65 @@ export async function pair(token: string): Promise<void> {
     })
     await finishPairing(res.clientId, wireAlgo, keypair)
   } finally {
+    // token 为一次性凭据，无论成功或被服务端吊销/拒收都不再留存复用
+    if (connection.pendingPairToken === token) {
+      connection.pendingPairToken = ''
+    }
     connection.pairing = false
   }
+}
+
+let pairRun = 0
+
+/** 取消进行中的免 token 配对轮询（用户点取消 / 返回连接页 / 断开时调用） */
+export function cancelPairing(): void {
+  pairRun++
+  connection.pairing = false
 }
 
 /**
  * 免 token 配对（契约 §4.1）：仅限本机回环来源。生成密钥对 → POST 申请 →
  * 信任本机已开启时立即返回 clientId；否则轮询决定（pending → approved/denied/expired），
- * 游戏内会弹出可点击的确认卡片。mod 较旧（无此端点 404）或非回环来源（403）时抛错，
- * 调用方回落到 token 配对。
+ * 游戏内会弹出审批界面或刷新配对列表。mod 较旧（404）或非回环来源（403）时抛错，
+ * 由调用方引导回落到 token 配对。支持经由 cancelPairing() 随时中止。
  */
 export async function pairWithoutToken(): Promise<void> {
   if (!client.isConfigured()) throw new Error('未配置服务地址')
+  const run = ++pairRun
   connection.pairing = true
   connection.error = ''
   try {
     const keypair = await generateKeypair()
+    if (run !== pairRun) return
     const wireAlgo = keypair.algo === 'Ed25519' ? 'ed25519' : 'ecdsa-p256'
-    const res = await requestPair({
-      label: deviceLabel(),
-      algo: wireAlgo,
-      pubJwk: keypair.publicKeyJwk,
-    })
+    let res
+    try {
+      res = await requestPair({
+        label: deviceLabel(),
+        algo: wireAlgo,
+        pubJwk: keypair.publicKeyJwk,
+      })
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        throw new Error('非本机浏览器无法免 token 配对，请使用游戏内配对链接或返回连接页填入 token')
+      }
+      if (e instanceof ApiError && e.status === 404) {
+        throw new Error('当前 Mod 版本不支持免 token 配对，请使用游戏内配对链接')
+      }
+      throw e
+    }
+    if (run !== pairRun) return
     if (res.status === 'paired' && res.clientId) {
       await finishPairing(res.clientId, wireAlgo, keypair)
       return
     }
     if (res.status === 'pending' && res.requestId) {
       const deadline = Date.now() + 90_000
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 1000))
+      while (Date.now() < deadline && run === pairRun) {
+        await sleep(1000)
+        if (run !== pairRun) return
         const status = await getPairRequest(res.requestId)
+        if (run !== pairRun) return
         if (status.status === 'approved' && status.clientId) {
           await finishPairing(status.clientId, wireAlgo, keypair)
           return
@@ -223,11 +251,14 @@ export async function pairWithoutToken(): Promise<void> {
         if (status.status === 'denied') throw new Error('游戏内拒绝了本次配对请求')
         if (status.status === 'expired') throw new Error('配对请求已过期，请重试')
       }
+      if (run !== pairRun) return
       throw new Error('等待游戏内确认超时，请重试')
     }
     throw new Error('配对服务响应不合法')
   } finally {
-    connection.pairing = false
+    if (run === pairRun) {
+      connection.pairing = false
+    }
   }
 }
 
@@ -285,11 +316,13 @@ async function runReconnectLoop(run: number): Promise<void> {
   }
 }
 
-/** 断开（保留设备凭据） */
+/** 断开（保留设备凭据，丢弃未消费的深链 token） */
 export function disconnect(): void {
   stopReconnectLoop()
+  cancelPairing()
   sse.stop()
   client.configure('', null)
+  connection.pendingPairToken = ''
   connection.sessionEstablished = false
   connection.status = 'disconnected'
   connection.meta = null
@@ -298,33 +331,61 @@ export function disconnect(): void {
 
 /** 解除本机配对（删除本地凭据；服务端记录需在游戏内/设备管理吊销） */
 export async function forgetDevice(): Promise<void> {
+  stopReconnectLoop()
+  cancelPairing()
   const host = connection.device?.host ?? client.host
   if (connection.device) await deleteDevice(connection.device.host)
   sse.stop()
   // client 上的凭据引用一并清除，避免签名请求继续带旧密钥
   client.configure(host, null)
   connection.device = null
+  connection.pendingPairToken = ''
   connection.sessionEstablished = false
   connection.status = client.isConfigured() ? 'unpaired' : 'disconnected'
 }
 
-/** 凭据失效降级：回到待配对态（保留地址）。forget=true 时同时清掉本机存储的该 host 凭据 */
+/** 凭据失效降级：回到待配对态（保留地址）。forget=true 时同时清掉本机存储的该 host 凭据与残留 token */
 function downgradeToUnpaired(forget: boolean): void {
+  stopReconnectLoop()
   sse.stop()
-  const host = client.host
-  if (forget) void deleteDevice(host)
+  const host = client.host || connection.host
+  if (forget && host) void deleteDevice(host)
+  if (forget) connection.pendingPairToken = ''
   client.configure(host, null)
   connection.device = null
   connection.status = 'unpaired'
 }
 
-// 401 自愈（契约 §5.4）：按服务端 message 分支处理——
-// unknown device（被吊销/清档）+ 手里有深链 token → 静默重配对并让请求重试一次；
-// unknown device 且无 token → 走免 token 配对申请（信任本机=静默恢复；未信任=游戏内
-// 出确认卡片等玩家决定；旧版 mod/非回环 → 立即失败降级）；
+/**
+ * 处理服务端推送的设备撤销事件（device:revoked）：
+ * 立即清除本地失效凭据与任何残留 pairToken、停止 SSE 与重连循环并降级为未配对态，
+ * 保留 sessionEstablished（不清空工作区，通过顶部红横幅提示并由用户手动重新配对）。
+ */
+export function handleDeviceRevoked(deviceId?: string): void {
+  if (deviceId && connection.device && connection.device.clientId !== deviceId) {
+    return
+  }
+  cancelPairing()
+  connection.pendingPairToken = ''
+  downgradeToUnpaired(true)
+  connection.error = '此设备已在游戏内被撤销信任，请重新配对后继续'
+}
+
+// 已有设备凭据通过任意一次签名校验后，立即丢弃顺带携带的未使用深链 pairToken，
+// 防止后续在游戏端撤销该设备时，浏览器误拿旧 token 再次发起配对。
+client.onAuthorized = (): void => {
+  if (connection.pendingPairToken) {
+    connection.pendingPairToken = ''
+  }
+}
+
+// 401 处理（契约 §5.4 修订）：按服务端 message 分支处理——
+// unknown device + 手里有尚未经过有效会话校验的全新深链一次性 token → 单次消费并尝试重配对；
+// unknown device 且无 token（含在线会话被撤销场景）→ 立即清理本地失效凭据与残留 token 并降级，
+// 不再自动发起 pair-request（避免静默轮询卡死，也杜绝「信任本机」下被撤销设备自动复活）；
 // timestamp 窗口失败 → 凭据本身有效（时钟问题），仅降级提示、不销毁凭据；
 // 其余（nonce/bh/签名，客户端 bug）→ 降级为待配对。
-// 并发 401 共享同一次自愈（token 单次，不能各自烧一个）。
+// 并发 401 共享同一次深链 token 恢复（token 单次，不能各自烧一个）。
 let repairInFlight: Promise<boolean> | null = null
 client.onUnauthorized = (message: string): Promise<boolean> => {
   if (repairInFlight) return repairInFlight
@@ -335,25 +396,15 @@ client.onUnauthorized = (message: string): Promise<boolean> => {
   }
   const unknownDevice = message.includes('unknown device')
   const token = connection.pendingPairToken
-  if (!token && unknownDevice) {
-    repairInFlight = (async () => {
-      try {
-        await pairWithoutToken()
-        return true
-      } catch (e) {
-        connection.error = e instanceof Error ? e.message : String(e)
-        downgradeToUnpaired(true)
-        return false
-      } finally {
-        repairInFlight = null
-      }
-    })()
-    return repairInFlight
-  }
   if (!token) {
     downgradeToUnpaired(unknownDevice)
+    if (unknownDevice) {
+      connection.error = '此设备已在游戏内被撤销信任，请重新配对后继续'
+    }
     return Promise.resolve(false)
   }
+  // 立即消费待用 token，确保同一 token 绝不会被二次复用
+  connection.pendingPairToken = ''
   repairInFlight = (async () => {
     try {
       await pair(token)
