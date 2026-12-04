@@ -363,12 +363,12 @@ export function treePath(macroId: string, rel: string): string {
 }
 
 /**
- * 任务管理器 → 宏配置：跳到分类编辑器路由，树中展开并高亮 neomacro.yml，
+ * 任务管理器 → 宏配置：跳到编辑器路由，树中展开并高亮 neomacro.yml，
  * 打开配置对话框。宏不在列表（加载失败/已删除）时提示且不跳转。
  */
 export async function revealMacroConfig(task: TaskEntry): Promise<void> {
   const macro =
-    macros.macros.find((m) => m.id === `${task.category}/${task.macro}`) ??
+    macros.macros.find((m) => m.id === task.macro) ??
     macros.macros.find((m) => m.name === task.macro && m.category === task.category)
   if (!macro) {
     notify(`宏 ${task.macro} 不在宏列表中（可能加载失败）`, 'warning')
@@ -378,5 +378,5 @@ export async function revealMacroConfig(task: TaskEntry): Promise<void> {
   treeSelection.value = treePath(macro.id, 'neomacro.yml')
   configTarget.value = macro
   workspace.sidebarOpen = true
-  await router.push({ name: 'editor', params: { category: macro.category } })
+  await router.push({ name: 'editor' })
 }

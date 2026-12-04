@@ -22,7 +22,6 @@ import type {
   MacroView,
   ServerInfo,
 } from '@/types/api'
-import { MACRO_CATEGORIES } from '@/types/api'
 
 interface MacrosState {
   macros: MacroView[]
@@ -56,24 +55,6 @@ export const counts = computed(() => {
 export function hasError(m: MacroView): boolean {
   return m.error !== null && m.error !== undefined
 }
-
-/** 按名称/按键/ID 过滤（§5.5） */
-export const filteredByCategory = computed(() => {
-  const q = macros.search.trim().toLowerCase()
-  return MACRO_CATEGORIES.map((category) => ({
-    category,
-    items: macros.macros.filter((m) => {
-      if (m.category !== category) return false
-      if (!q) return true
-      return (
-        m.name.toLowerCase().includes(q) ||
-        (m.packageId ?? '').toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q) ||
-        (m.key ?? '').toLowerCase().includes(q)
-      )
-    }),
-  }))
-})
 
 export async function refresh(): Promise<void> {
   macros.loading = true

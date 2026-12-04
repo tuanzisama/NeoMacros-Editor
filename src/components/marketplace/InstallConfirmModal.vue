@@ -89,7 +89,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
   const macroId = conflict.value?.existingMacroId
   if (!macroId) return
   emit('close')
-  focusEditor(macroId)
+  focusEditor()
   await openFile(`${macroId}/${relPath}`, macroId)
 }
 </script>

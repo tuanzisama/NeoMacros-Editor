@@ -26,7 +26,7 @@ import {
   startReconnectLoop,
   type DeepLink,
 } from '@/stores/connection'
-import { workspace, notify, isCategory } from '@/stores/workspace'
+import { workspace, notify } from '@/stores/workspace'
 import { settings } from '@/stores/settings'
 import { refresh, bindSse as bindMacroSse } from '@/stores/macros'
 import { bindSse as bindEditorSse } from '@/stores/editor'
@@ -62,7 +62,7 @@ const onEditorRoute = computed(() => route.name === 'editor')
 const sidebarVisible = computed(
   () =>
     (connection.status === 'online' || connection.sessionEstablished) &&
-    isCategory(workspace.activity) &&
+    workspace.activity === 'editor' &&
     workspace.sidebarOpen,
 )
 
@@ -186,7 +186,7 @@ watch(
     }
     // 恢复在线：从连接页回到编辑器（守卫只拦导航，状态变化需主动跳）
     if (status === 'online' && route.name === 'connect') {
-      void router.push({ name: 'editor', params: { category: workspace.lastCategory } })
+      void router.push({ name: 'editor' })
     }
   },
 )

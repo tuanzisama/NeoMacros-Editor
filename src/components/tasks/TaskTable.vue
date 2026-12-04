@@ -112,7 +112,7 @@ function openConfig(task: TaskEntry): void {
 /** 任务宏文件 → 编辑器：打开宏入口文件（编辑面板在主区，先聚焦） */
 async function openTaskMacro(task: TaskEntry): Promise<void> {
   const macro = macros.macros.find((m) => m.name === task.macro)
-  focusEditor(macro?.id ?? `${task.category}/${task.macro}`)
+  focusEditor()
   if (macro) {
     await openMacro(macro)
   } else {
@@ -206,7 +206,7 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
               <template v-else-if="col === 'file'">
                 <button
                   class="link mono"
-                  :title="`${task.category}/${task.macro} — 点击跳转宏编辑面板`"
+                  :title="`${task.macro}（${task.category}）— 点击跳转宏编辑面板`"
                   @click="void openTaskMacro(task)"
                 >
                   {{ task.category }}/{{ task.macro }}

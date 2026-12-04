@@ -12,6 +12,13 @@ export const CATEGORY_LABELS: Record<MacroCategory, string> = {
   services: '服务',
 }
 
+/** 类型 → AppIcon 名称（侧栏行图标、向导/市场卡片等共用，收敛散落的三元表达式） */
+export const CATEGORY_ICONS: Record<MacroCategory, string> = {
+  keypress: 'key',
+  event: 'bolt',
+  services: 'server',
+}
+
 export type Lifecycle = 'always' | 'world' | 'manual'
 
 export const LIFECYCLE_LABELS: Record<Lifecycle, string> = {
@@ -47,7 +54,7 @@ export interface LocatedError {
 }
 
 export interface MacroView {
-  id: string // category/package_id
+  id: string // package_id（即 author.name；旧版 mod 为 category/package_id，仅作不透明引用）
   /** 全局唯一包身份（author.name）；旧版 mod 缺省时由调用方回退 */
   packageId?: string
   category: MacroCategory

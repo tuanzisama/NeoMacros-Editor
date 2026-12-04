@@ -6,7 +6,7 @@
  *   权限与安全（逐项解释 + 游戏内信任门说明）、版本历史（逐版本更新日志与单版本安装）。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { CATEGORY_LABELS } from '@/types/api'
+import { CATEGORY_ICONS, CATEGORY_LABELS } from '@/types/api'
 import {
   describePermission,
   type MarketplacePreviewFile,
@@ -110,7 +110,7 @@ async function openInEditor(): Promise<void> {
   const macroId = props.detail.installedMacroId
   if (!macroId) return
   const view = macros.macros.find((m) => m.id === macroId)
-  focusEditor(macroId)
+  focusEditor()
   if (view) await openMacro(view)
 }
 
@@ -259,7 +259,7 @@ function fmtBytes(n: number): string {
         <img v-if="detail.icon" :src="detail.icon" alt="" class="icon-img" />
         <AppIcon
           v-else
-          :name="detail.category === 'keypress' ? 'key' : detail.category === 'event' ? 'bolt' : 'server'"
+          :name="CATEGORY_ICONS[detail.category]"
           :size="28"
         />
       </div>

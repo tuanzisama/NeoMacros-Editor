@@ -5,7 +5,7 @@ import { createNew, validateName, validateSlug, validatePackageId } from '@/stor
 import { settings } from '@/stores/settings'
 import { openMacro } from '@/stores/editor'
 import { workspace, notify } from '@/stores/workspace'
-import { MACRO_CATEGORIES, CATEGORY_LABELS } from '@/types/api'
+import { MACRO_CATEGORIES, CATEGORY_ICONS, CATEGORY_LABELS } from '@/types/api'
 import type { MacroCategory } from '@/types/api'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -16,10 +16,12 @@ const TYPE_HINTS: Record<MacroCategory, string> = {
   services: '常驻后台服务，可启停',
 }
 
+/** 记住上次选择的类型（会话级） */
+let lastCategory: MacroCategory = 'keypress'
+
 const author = ref(settings.defaultAuthor || '')
 const name = ref('')
-// 从分类侧栏打开时预设类型（仍可改）
-const category = ref<MacroCategory>(workspace.presetCategory ?? 'keypress')
+const category = ref<MacroCategory>(lastCategory)
 const description = ref('')
 const submitting = ref(false)
 const serverError = ref('')
@@ -57,6 +59,7 @@ async function submit(): Promise<void> {
   serverError.value = ''
   try {
     settings.defaultAuthor = cleanAuthor.value
+    lastCategory = category.value
     const view = await createNew({
       category: category.value,
       author: cleanAuthor.value,
@@ -108,7 +111,7 @@ async function submit(): Promise<void> {
       </div>
       <div class="pkg-row">
         <span class="pkg-label">宏目录</span>
-        <code class="pkg-path">{{ category }}/{{ packageIdPreview }}/</code>
+        <code class="pkg-path">{{ packageIdPreview }}/</code>
       </div>
       <span v-if="pkgError" class="error-text">{{ pkgError }}</span>
       <span v-else class="hint">
@@ -127,7 +130,7 @@ async function submit(): Promise<void> {
           type="button"
           @click="category = c"
         >
-          <AppIcon :name="c === 'keypress' ? 'key' : c === 'event' ? 'bolt' : 'server'" :size="16" />
+          <AppIcon :name="CATEGORY_ICONS[c]" :size="16" />
           <span class="type-name">{{ CATEGORY_LABELS[c] }}宏</span>
           <span class="type-hint">{{ TYPE_HINTS[c] }}</span>
         </button>

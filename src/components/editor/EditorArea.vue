@@ -23,8 +23,7 @@ const closeCandidate = ref<EditorTab | null>(null)
 
 function switchTo(path: string): void {
   editor.activePath = path
-  const tab = editor.tabs.find((t) => t.path === path)
-  focusEditor(tab?.macroId)
+  focusEditor()
 }
 
 function requestClose(tab: EditorTab): void {

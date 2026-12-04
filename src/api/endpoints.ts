@@ -177,7 +177,7 @@ export async function revokeDevice(id: string): Promise<void> {
   await client.request('DELETE', `/api/v1/devices/${id}`)
 }
 
-/** 移动宏到另一分类（面板剪切粘贴）。mod 端待实现：docs/mod-api-pending.md §7.1 */
+/** 修改宏类型（manifest category 重写，宏目录原地不动；端点已实现但面板未接线）。 */
 export async function moveMacro(from: string, to: MacroCategory): Promise<MacroView> {
   const res = await client.request('POST', '/api/v1/macros/move', {
     body: JSON.stringify({ from, to }),

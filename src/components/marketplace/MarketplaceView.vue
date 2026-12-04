@@ -5,7 +5,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CATEGORY_LABELS, MACRO_CATEGORIES } from '@/types/api'
+import { CATEGORY_ICONS, CATEGORY_LABELS, MACRO_CATEGORIES } from '@/types/api'
 import type {
   MarketplaceCatalogItem,
   MarketplaceSort,
@@ -286,7 +286,7 @@ onMounted(() => {
             :class="{ active: marketplace.filters.category === cat }"
             @click="selectCategory(cat)"
           >
-            <AppIcon :name="cat === 'keypress' ? 'key' : cat === 'event' ? 'bolt' : 'server'" :size="13" />
+            <AppIcon :name="CATEGORY_ICONS[cat]" :size="13" />
             <span class="grow">{{ CATEGORY_LABELS[cat] }}宏</span>
           </button>
         </div>

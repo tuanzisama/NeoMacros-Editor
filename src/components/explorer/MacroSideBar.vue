@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /**
- * 资源管理器：宏 = 文件夹的文件树（对齐服务端 macros/<分类>/<宏名>/ 磁盘布局）。
+ * 资源管理器：宏 = 文件夹的文件树（对齐服务端 macros/<package_id>/ 磁盘布局）。
+ * 单一扁平列表展示全部类型，类型用图标区分（key/bolt/server），搜索框旁图标可
+ * 按类型过滤；排序为包名优先（同作者相邻），组内类型+名称。
  * 树支持子目录递归展开；宏/目录行可新建文件/文件夹；文件支持右键复制/剪切/重命名/删除
  * 与拖拽复制（限同一宏内）；宏右键含「配置」（yml 结构化表单）。W5 端点未实现时对应项置灰。
  */
@@ -31,8 +33,8 @@ import {
 } from '@/stores/filetree'
 import type { TreeNode } from '@/stores/filetree'
 import { openFile, openMacro, editor } from '@/stores/editor'
-import { workspace, openNewMacroWizard, askDelete, focusEditor, notify } from '@/stores/workspace'
-import { CATEGORY_LABELS, LIFECYCLE_LABELS, MACROS_ROOT_REL } from '@/types/api'
+import { openNewMacroWizard, askDelete, focusEditor, notify } from '@/stores/workspace'
+import { CATEGORY_ICONS, CATEGORY_LABELS, LIFECYCLE_LABELS, MACRO_CATEGORIES, MACROS_ROOT_REL } from '@/types/api'
 import { ApiError } from '@/types/api'
 import type { MacroCategory, MacroView } from '@/types/api'
 import { revealPath } from '@/api/endpoints'
@@ -43,8 +45,18 @@ import type { MenuItem } from '@/components/ui/ContextMenu.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import MacroConfigDialog from './MacroConfigDialog.vue'
 
-/** 本组件仅在 activity 为宏分类时挂载 */
-const category = computed(() => workspace.activity as MacroCategory)
+/* ---- 类型过滤（图标 toggle；空集合 = 全部显示） ---- */
+
+const typeFilter = ref<ReadonlySet<MacroCategory>>(new Set())
+
+function toggleType(c: MacroCategory): void {
+  const next = new Set(typeFilter.value)
+  if (next.has(c)) next.delete(c)
+  else next.add(c)
+  typeFilter.value = next
+}
+
+const typeFilterActive = computed(() => typeFilter.value.size > 0)
 
 /* ---- 复制路径 / 在本地打开（需求 #1/#3） ---- */
 
@@ -75,8 +87,8 @@ function onSearchInput(e: Event): void {
 
 const items = computed(() => {
   const q = macros.search.trim().toLowerCase()
-  return macros.macros.filter((m) => {
-    if (m.category !== category.value) return false
+  const list = macros.macros.filter((m) => {
+    if (typeFilter.value.size > 0 && !typeFilter.value.has(m.category)) return false
     if (!q) return true
     return (
       m.name.toLowerCase().includes(q) ||
@@ -84,6 +96,16 @@ const items = computed(() => {
       m.id.toLowerCase().includes(q) ||
       (m.key ?? '').toLowerCase().includes(q)
     )
+  })
+  // 单列表排序：包名优先（同作者相邻），组内类型+名称
+  return list.sort((a, b) => {
+    const pa = a.packageId ?? a.id
+    const pb = b.packageId ?? b.id
+    if (pa !== pb) return pa.localeCompare(pb)
+    const ca = MACRO_CATEGORIES.indexOf(a.category)
+    const cb = MACRO_CATEGORIES.indexOf(b.category)
+    if (ca !== cb) return ca - cb
+    return a.name.localeCompare(b.name)
   })
 })
 
@@ -208,13 +230,13 @@ function clearTreeSelection(): void {
 
 async function open(m: MacroView, rel: string): Promise<void> {
   clearTreeSelection()
-  focusEditor(m.id)
+  focusEditor()
   await openFile(filePath(m, rel), m.id)
 }
 
 async function openEntry(m: MacroView): Promise<void> {
   clearTreeSelection()
-  focusEditor(m.id)
+  focusEditor()
   await openMacro(m)
 }
 
@@ -222,15 +244,15 @@ async function openErrorFile(m: MacroView): Promise<void> {
   if (!m.error) return
   const path = m.error.script.replace(/\\/g, '/')
   clearTreeSelection()
-  focusEditor(m.id)
+  focusEditor()
   await openFile(path, m.id)
 }
 
 function rowTitle(m: MacroView): string {
-  const pkg = m.packageId || m.id.split('/')[1] || m.name
   const parts = [
-    `package_id: ${pkg}`,
-    `目录: ${m.id}`,
+    `package_id: ${m.packageId || m.id}`,
+    `包目录: ${m.id}`,
+    `类型：${CATEGORY_LABELS[m.category]}`,
     `v${m.version} · ${m.author}`,
     `生命周期：${LIFECYCLE_LABELS[m.lifecycle]}`,
     `权限：${m.permissions.length ? m.permissions.join(', ') : '无'}`,
@@ -543,8 +565,8 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 <template>
   <aside class="sidebar">
     <div class="sidebar-header">
-      <span class="title">{{ CATEGORY_LABELS[category] }}</span>
-      <button class="btn btn-primary new-btn" title="新建宏" @click="openNewMacroWizard(category)">
+      <span class="title">脚本</span>
+      <button class="btn btn-primary new-btn" title="新建宏" @click="openNewMacroWizard()">
         <AppIcon name="plus" :size="14" />
         新建宏
       </button>
@@ -564,6 +586,29 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
         class="clear-search"
         title="清空"
         @click="macros.search = ''"
+      >
+        <AppIcon name="close" :size="12" />
+      </button>
+    </div>
+
+    <div class="type-filter" role="group" aria-label="按类型过滤">
+      <button
+        v-for="c in MACRO_CATEGORIES"
+        :key="c"
+        class="type-toggle"
+        :class="{ on: typeFilter.has(c) }"
+        :aria-pressed="typeFilter.has(c)"
+        :title="`${typeFilter.has(c) ? '取消' : '只看'}${CATEGORY_LABELS[c]}宏`"
+        @click="toggleType(c)"
+      >
+        <AppIcon :name="CATEGORY_ICONS[c]" :size="13" />
+        <span>{{ CATEGORY_LABELS[c] }}</span>
+      </button>
+      <button
+        v-if="typeFilterActive"
+        class="type-clear"
+        title="清除类型过滤"
+        @click="typeFilter = new Set()"
       >
         <AppIcon name="close" :size="12" />
       </button>
@@ -596,7 +641,12 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
                 class="chevron"
                 :class="{ open: expandedIds.has(row.macro.id) }"
               />
-              <AppIcon name="folder" :size="14" class="folder-icon" />
+              <AppIcon
+                :name="CATEGORY_ICONS[row.macro.category]"
+                :size="14"
+                class="folder-icon type-icon"
+                :title="`${CATEGORY_LABELS[row.macro.category]}宏`"
+              />
               <span class="name">{{ row.macro.packageId || row.macro.name }}</span>
 
               <span class="row-actions" @click.stop>
@@ -740,8 +790,12 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
         </template>
 
         <div v-if="items.length === 0" class="empty-tree">
-          <p>{{ macros.search ? '无匹配宏' : '暂无宏' }}</p>
-          <button v-if="!macros.search" class="btn btn-primary" @click="openNewMacroWizard(category)">
+          <p>{{ macros.search ? '无匹配宏' : typeFilterActive ? '该类型下暂无宏' : '暂无宏' }}</p>
+          <button
+            v-if="!macros.search && !typeFilterActive"
+            class="btn btn-primary"
+            @click="openNewMacroWizard()"
+          >
             <AppIcon name="plus" :size="14" />
             新建宏
           </button>
@@ -750,7 +804,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
       <div v-else class="empty-tree">
         <p>还没有宏。</p>
-        <button class="btn btn-primary" @click="openNewMacroWizard(category)">
+        <button class="btn btn-primary" @click="openNewMacroWizard()">
           <AppIcon name="plus" :size="14" />
           新建第一个宏
         </button>
@@ -850,6 +904,52 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 }
 
 .clear-search:hover {
+  color: var(--text-1);
+}
+
+/* ---- 类型过滤条（单列表的图标 toggle） ---- */
+
+.type-filter {
+  margin: 0 10px 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.type-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-md);
+  font-size: 11px;
+  color: var(--text-3);
+  border: 1px solid transparent;
+  transition:
+    color var(--dur) var(--ease),
+    background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.type-toggle:hover {
+  color: var(--text-1);
+  background: var(--hover);
+}
+
+.type-toggle.on {
+  color: var(--accent);
+  background: var(--active);
+  border-color: var(--accent);
+}
+
+.type-clear {
+  margin-left: auto;
+  color: var(--text-3);
+  padding: 3px;
+  display: inline-flex;
+}
+
+.type-clear:hover {
   color: var(--text-1);
 }
 

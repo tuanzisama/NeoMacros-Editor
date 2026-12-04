@@ -6,16 +6,11 @@
 
 import { reactive } from 'vue'
 import { router } from '@/router'
-import { CATEGORY_LABELS } from '@/types/api'
-import type { MacroCategory, MacroView } from '@/types/api'
+import type { MacroView } from '@/types/api'
 
-/** 活动 = 宏分类（资源管理器三入口）+ 市场/任务/内存/设置/关于；DevTools 入口在状态栏，不经活动栏 */
-export type Activity = MacroCategory | 'marketplace' | 'tasks' | 'memory' | 'settings' | 'about'
+/** 活动 = 统一脚本编辑器 + 市场/任务/内存/设置/关于；DevTools 入口在状态栏，不经活动栏 */
+export type Activity = 'editor' | 'marketplace' | 'tasks' | 'memory' | 'settings' | 'about'
 export type MainSpecial = null | 'marketplace' | 'tasks' | 'memory' | 'settings' | 'about'
-
-export function isCategory(a: Activity): a is MacroCategory {
-  return a in CATEGORY_LABELS
-}
 
 export interface Feedback {
   text: string
@@ -25,8 +20,6 @@ export interface Feedback {
 
 interface WorkspaceState {
   activity: Activity
-  /** 最近一次选中的宏分类（从 settings/about 返回时恢复） */
-  lastCategory: MacroCategory
   sidebarOpen: boolean
   bottomPanelOpen: boolean
   /** DevTools 活动标签页 id（registry.ts 的 DevToolsTabDef.id） */
@@ -35,26 +28,21 @@ interface WorkspaceState {
   feedback: Feedback | null
   /** 模态：新建向导 / 删除确认 */
   showNewMacro: boolean
-  /** 新建向导预设分类（打开时所在分类侧栏） */
-  presetCategory: MacroCategory | null
   deleteTarget: MacroView | null
 }
 
 export const workspace = reactive<WorkspaceState>({
-  activity: 'keypress',
-  lastCategory: 'keypress',
+  activity: 'editor',
   sidebarOpen: true,
   bottomPanelOpen: false,
   devtoolsTab: 'console',
   mainSpecial: null,
   feedback: null,
   showNewMacro: false,
-  presetCategory: null,
   deleteTarget: null,
 })
 
-export function openNewMacroWizard(category?: MacroCategory): void {
-  workspace.presetCategory = category ?? (isCategory(workspace.activity) ? workspace.activity : null)
+export function openNewMacroWizard(): void {
   workspace.showNewMacro = true
 }
 
@@ -74,12 +62,10 @@ export function notify(text: string, kind: Feedback['kind'] = 'info'): void {
 }
 
 export function selectActivity(activity: Activity): void {
-  const prev = workspace.activity
-  if (isCategory(activity)) {
-    workspace.lastCategory = activity
-    // VS Code 行为：重复点击已激活分类 → 切换侧栏开合
-    workspace.sidebarOpen = prev === activity ? !workspace.sidebarOpen : true
-    void router.push({ name: 'editor', params: { category: activity } })
+  if (activity === 'editor') {
+    // VS Code 行为：重复点击已激活入口 → 切换侧栏开合
+    workspace.sidebarOpen = workspace.activity === 'editor' ? !workspace.sidebarOpen : true
+    void router.push({ name: 'editor' })
   } else {
     // settings / about / tasks：主区特殊视图
     workspace.sidebarOpen = true
@@ -92,18 +78,12 @@ export function toggleDevTools(): void {
   workspace.bottomPanelOpen = !workspace.bottomPanelOpen
 }
 
-/** 从 settings/about 返回编辑器（恢复最近分类侧栏） */
+/** 从 settings/about 返回编辑器 */
 export function backToExplorer(): void {
-  selectActivity(workspace.lastCategory)
+  selectActivity('editor')
 }
 
-/** 打开文件标签时回到编辑器主区；macroId（category/name）用于定位分类侧栏 */
-export function focusEditor(macroId?: string): void {
-  const category = macroId ? (macroId.split('/')[0] as Activity) : workspace.lastCategory
-  if (isCategory(category)) {
-    workspace.lastCategory = category
-    void router.push({ name: 'editor', params: { category } })
-    return
-  }
-  void router.push({ name: 'editor', params: { category: workspace.lastCategory } })
+/** 打开文件标签时回到编辑器主区 */
+export function focusEditor(): void {
+  void router.push({ name: 'editor' })
 }

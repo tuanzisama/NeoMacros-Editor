@@ -9,7 +9,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { connection, lastHost } from '@/stores/connection'
 import { workspace } from '@/stores/workspace'
-import type { MacroCategory } from '@/types/api'
 
 /* 主视图懒加载：断开 workspace↔组件↔router 的模块求值环，编辑器（Monaco）按需加载 */
 const ConnectView = (): Promise<typeof import('@/components/connect/ConnectView.vue')> =>
@@ -30,14 +29,11 @@ const AboutView = (): Promise<typeof import('@/components/settings/AboutView.vue
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: () => ({ name: 'editor', params: { category: workspace.lastCategory } }) },
+    { path: '/', redirect: { name: 'editor' } },
     { path: '/connect', name: 'connect', component: ConnectView },
-    { path: '/editor', redirect: () => ({ name: 'editor', params: { category: workspace.lastCategory } }) },
-    {
-      path: '/editor/:category(keypress|event|services)',
-      name: 'editor',
-      component: EditorArea,
-    },
+    { path: '/editor', name: 'editor', component: EditorArea },
+    // 旧版三分区深链（/editor/keypress 等）重定向到统一编辑器
+    { path: '/editor/:category(keypress|event|services)', redirect: { name: 'editor' } },
     { path: '/marketplace', name: 'marketplace', component: MarketplaceView },
     {
       path: '/marketplace/:sourceId/:scriptId',
@@ -59,7 +55,7 @@ function sessionReady(): boolean {
 
 router.beforeEach((to) => {
   if (sessionReady()) {
-    return to.name === 'connect' ? { name: 'editor', params: { category: workspace.lastCategory } } : true
+    return to.name === 'connect' ? { name: 'editor' } : true
   }
   // 未就绪：有记忆 host 时放行（boot 自动连上次地址，连上留原页；失败由 App 补跳 /connect），
   // 无 host（全新访客）一律先到连接页
@@ -67,12 +63,10 @@ router.beforeEach((to) => {
   return lastHost() ? true : { name: 'connect' }
 })
 
-/** 导航落地后派生 activity/mainSpecial（ActivityBar 高亮、侧栏分类、特殊视图判断） */
+/** 导航落地后派生 activity/mainSpecial（ActivityBar 高亮、侧栏挂载、特殊视图判断） */
 router.afterEach((to) => {
   if (to.name === 'editor') {
-    const category = to.params.category as MacroCategory
-    workspace.activity = category
-    workspace.lastCategory = category
+    workspace.activity = 'editor'
     workspace.mainSpecial = null
   } else if (to.name === 'marketplace' || to.name === 'marketplace-detail') {
     workspace.activity = 'marketplace'
