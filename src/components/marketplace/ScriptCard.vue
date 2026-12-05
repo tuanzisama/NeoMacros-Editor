@@ -1,7 +1,6 @@
 <script setup lang="ts">
-/** 市场脚本卡片：图标/分类、标题+版本、package_id、来源徽章、兼容性警示、权限标签与安装/更新动作。 */
+/** 市场脚本卡片：图标、标题+版本、package_id、来源徽章、依赖角标、兼容性警示、权限标签与安装/更新动作。 */
 import { computed } from 'vue'
-import { CATEGORY_LABELS } from '@/types/api'
 import type { MarketplaceCatalogItem } from '@/types/marketplace'
 import { marketplace } from '@/stores/marketplace'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -14,15 +13,10 @@ const emit = defineEmits<{
 
 const busy = computed(() => marketplace.busyIds.has(props.item.id))
 
-const categoryIcon = computed(() => {
-  switch (props.item.category) {
-    case 'keypress':
-      return 'key'
-    case 'event':
-      return 'bolt'
-    default:
-      return 'server'
-  }
+/** 本包被多少个已安装包依赖（installed 列表回带；旧版 mod 缺省 undefined） */
+const usedByCount = computed(() => {
+  if (!props.item.installed) return 0
+  return marketplace.installed.find((i) => i.packageId === props.item.id)?.usedByCount ?? 0
 })
 
 const actionLabel = computed(() => {
@@ -43,9 +37,9 @@ function fmtDownloads(n: number): string {
 <template>
   <article class="script-card" @click="emit('open', item)">
     <div class="card-head">
-      <div class="icon-box" :class="item.category">
+      <div class="icon-box">
         <img v-if="item.icon" :src="item.icon" alt="" class="icon-img" loading="lazy" />
-        <AppIcon v-else :name="categoryIcon" :size="20" />
+        <AppIcon v-else name="package" :size="20" />
       </div>
 
       <div class="title-col">
@@ -80,7 +74,13 @@ function fmtDownloads(n: number): string {
     <p class="summary">{{ item.summary || '暂无简介' }}</p>
 
     <div class="badges-row">
-      <span class="chip cat-chip">{{ CATEGORY_LABELS[item.category] }}</span>
+      <span v-if="(item.dependencyCount ?? 0) > 0" class="chip dep-chip" title="声明了依赖其他包">
+        <AppIcon name="package" :size="10" />
+        依赖 {{ item.dependencyCount }}
+      </span>
+      <span v-if="usedByCount > 0" class="chip dep-chip" :title="`被 ${usedByCount} 个已安装脚本依赖`">
+        被 {{ usedByCount }} 个脚本使用
+      </span>
       <span class="chip src-chip" :class="{ official: item.sourceBuiltin }" :title="item.sourceName">
         <AppIcon :name="item.sourceBuiltin ? 'shield' : 'globe'" :size="11" />
         {{ item.sourceName }}
@@ -279,6 +279,11 @@ function fmtDownloads(n: number): string {
   border-radius: var(--radius-sm);
   background: var(--control);
   color: var(--text-2);
+}
+
+.dep-chip {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .src-chip.official {

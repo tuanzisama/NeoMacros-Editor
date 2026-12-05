@@ -128,6 +128,12 @@ export async function connect(host: string): Promise<void> {
       connection.error = `mod 版本过旧（API ${meta.api.join('/')} 不含 v1），请更新 NeoMacros`
       return
     }
+    // 契约门：contract=2 才是 0.9 包模型（硬断裂，旧 mod 的 category/on 字段不再兼容）
+    if ((meta.contract ?? 0) < 2) {
+      connection.status = 'unreachable'
+      connection.error = 'mod 版本过旧，请更新到 0.9.0 或更高'
+      return
+    }
     if (device) {
       connection.sessionEstablished = true
       connection.status = 'online'

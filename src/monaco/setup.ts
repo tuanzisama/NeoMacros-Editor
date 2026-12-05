@@ -87,6 +87,76 @@ export function setupMonaco(monaco: Monaco): void {
   if (bootstrapped) return
   bootstrapped = true
 
+  // neomacro.json 清单的 JSON Schema（包模型 D-11）：身份字段必填 + 包模型新字段，
+  // 打开任意 macros/<package_id>/neomacro.json 即获得补全与校验。
+  // 0.57 的 jsonDefaults 在根导出 monaco.json 上（languages.json 命名空间已废弃）。
+  monaco.json.jsonDefaults.setDiagnosticsOptions({
+    validate: true,
+    allowComments: false,
+    enableSchemaRequest: false,
+    schemas: [
+      {
+        uri: 'https://neomacros.tuanzi.ink/schemas/neomacro-manifest.json',
+        fileMatch: ['**/neomacro.json'],
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          required: ['name', 'version', 'author'],
+          properties: {
+            package_id: {
+              type: 'string',
+              pattern: '^[a-z0-9_]+\\.[a-z0-9_]+$',
+              description: '全局唯一包身份（author.name）；必须与包目录名一致',
+            },
+            name: {
+              type: 'string',
+              pattern: '^[a-z0-9_]{1,64}$',
+              description: '包名（[a-z0-9_]，1-64 字符）',
+            },
+            version: { type: 'string', description: '语义化版本，如 1.2.0' },
+            author: {
+              type: 'string',
+              pattern: '^[a-z0-9_]{1,64}$',
+              description: '作者标识（[a-z0-9_]，1-64 字符）',
+            },
+            description: { type: 'string', description: '一句话说明用途' },
+            license: { type: 'string', description: 'SPDX 许可证标识，如 MIT' },
+            homepage: { type: 'string', description: '主页 URL' },
+            supportURL: { type: 'string', description: '问题反馈 URL' },
+            main: { type: 'string', description: '入口文件（缺省 index.js）' },
+            lifecycle: {
+              type: 'string',
+              enum: ['always', 'world', 'manual'],
+              description: '装载时机：always=游戏启动，world=进世界（缺省），manual=手动',
+            },
+            permissions: {
+              type: 'array',
+              items: { type: 'string' },
+              uniqueItems: true,
+              description: '受控能力声明（fs / net / command / packet / java）；缺省仅基础安全 API',
+            },
+            keywords: {
+              type: 'array',
+              items: { type: 'string' },
+              uniqueItems: true,
+              description: '检索关键词（市场与面板过滤）',
+            },
+            dependencies: {
+              type: 'object',
+              additionalProperties: { type: 'string' },
+              description: '依赖的其他包：package_id → 版本范围（npm 语义，如 ^1.2.0）',
+            },
+            engines: {
+              type: 'object',
+              additionalProperties: { type: 'string' },
+              description: '引擎约束：如 { "neomacros": ">=0.9.0" }',
+            },
+          },
+        },
+      },
+    ],
+  })
+
   const js = monaco.typescript.javascriptDefaults
   js.setCompilerOptions({
     allowJs: true,

@@ -1,23 +1,7 @@
 /**
  * NeoMacros Web Panel API 类型
- * 对齐 api-docs.json（W1 生成契约）+ 11-web-panel.md §5/§6/§8（W2/W3 设计契约）。
+ * 对齐 openapi-golden.json（NeoMacros 0.9 包模型，contract=2 硬断裂契约）。
  */
-
-export const MACRO_CATEGORIES = ['keypress', 'event', 'services'] as const
-export type MacroCategory = (typeof MACRO_CATEGORIES)[number]
-
-export const CATEGORY_LABELS: Record<MacroCategory, string> = {
-  keypress: '按键',
-  event: '事件',
-  services: '服务',
-}
-
-/** 类型 → AppIcon 名称（侧栏行图标、向导/市场卡片等共用，收敛散落的三元表达式） */
-export const CATEGORY_ICONS: Record<MacroCategory, string> = {
-  keypress: 'key',
-  event: 'bolt',
-  services: 'server',
-}
 
 export type Lifecycle = 'always' | 'world' | 'manual'
 
@@ -27,9 +11,33 @@ export const LIFECYCLE_LABELS: Record<Lifecycle, string> = {
   manual: '手动',
 }
 
-/** config.keypress 触发边沿（缺省 keypress） */
-export const KEYPRESS_EDGES = ['keydown', 'keyup', 'keypress'] as const
-export type KeypressEdge = (typeof KEYPRESS_EDGES)[number]
+/** 包兼容态：ok=已是包模型；legacy_manifest=旧清单（yml）；legacy_startup=旧 startup 入口 */
+export type CompatStatus = 'ok' | 'legacy_manifest' | 'legacy_startup'
+
+export const COMPAT_LABELS: Record<CompatStatus, string> = {
+  ok: '',
+  legacy_manifest: '旧版清单',
+  legacy_startup: '旧版入口',
+}
+
+/** 旧格式包的遗留事实（迁移计划据此生成；正常包恒为 null） */
+export interface LegacyView {
+  kind: 'keypress' | 'event' | 'services'
+  /** keypress 触发边沿 */
+  on: string | null
+  key: string | null
+  modifiers: string[]
+  events: string[]
+  autostart: boolean | null
+}
+
+/** 运行注册摘要（keybindings/events/commands/hooks 的名字列表） */
+export interface TriggerSummary {
+  keybindings: string[]
+  events: string[]
+  commands: string[]
+  hooks: string[]
+}
 
 /** 一条可订阅事件（GET /api/v1/events/catalog 条目；EventDescriptor 投影） */
 export interface EventCatalogEntry {
@@ -54,23 +62,81 @@ export interface LocatedError {
 }
 
 export interface MacroView {
-  id: string // package_id（即 author.name；旧版 mod 为 category/package_id，仅作不透明引用）
+  /** 宏 id = package_id（author.name），即宏目录名 */
+  id: string
   /** 全局唯一包身份（author.name）；旧版 mod 缺省时由调用方回退 */
   packageId?: string
-  category: MacroCategory
   name: string
   version: string
   author: string
   lifecycle: Lifecycle
   enabled: boolean // 自启意图
   running: boolean // 运行态
-  key: string | null // effectiveKey，null=未绑定
-  /** 声明的触发定义：keypress 边沿（keydown/keyup/keypress）或 event 事件名 */
-  on: string[]
-  /** keypress 要求的修饰键（ctrl/shift/alt） */
-  modifiers: string[]
+  compat: CompatStatus
+  /** 旧格式事实（compat=ok 时为 null） */
+  legacy: LegacyView | null
   permissions: string[]
+  keywords: string[]
+  /** 运行注册摘要 */
+  triggers: TriggerSummary
   error: LocatedError | null
+}
+
+/** 运行键位绑定（GET /keybinds 条目 / RuntimePackage.keybindings） */
+export interface KeybindingView {
+  id: string
+  packageId: string
+  /** 包内唯一名（controls 菜单显示为 <package_id>/<name>） */
+  name: string
+  key: string
+  on: string
+  modifiers: string[]
+  /** 是否已挂到原版 controls（玩家在键位设置里选过键则覆盖默认值） */
+  attached: boolean
+  label?: string | null
+}
+
+export interface KeybindsResponse {
+  keybindings: KeybindingView[]
+}
+
+/** 一条事件订阅（RuntimePackage.events） */
+export interface EventSubscriptionView {
+  pattern: string
+  wildcard: boolean
+  sync: boolean
+}
+
+/** 一条依赖/被依赖关系（RuntimePackage.dependencies/services 共用） */
+export interface DependencyView {
+  packageId: string
+  range: string
+  url?: string | null
+}
+
+/** 一个包此刻注册了什么（GET /runtime/packages/{id}） */
+export interface RuntimePackage {
+  id: string
+  running: boolean
+  /** 导出的生命周期钩子：onLoad / onUnload / onWorldJoin / onWorldLeave / onInstall / onUpdate */
+  hooks: string[]
+  keybindings: KeybindingView[]
+  events: EventSubscriptionView[]
+  commands: string[]
+  dependencies: DependencyView[]
+  /** 提供的服务（被其他包依赖的导出对象） */
+  services: DependencyView[]
+}
+
+/** 一个正在运行的服务（GET /runtime/services 条目） */
+export interface RuntimeServiceView {
+  id: string
+  methods: string[]
+  calls: number
+}
+
+export interface RuntimeServicesResponse {
+  services: RuntimeServiceView[]
 }
 
 export interface ServerInfo {
@@ -79,11 +145,41 @@ export interface ServerInfo {
   listen: string
 }
 
+/** 迁移计划（GET /macros/{id}/migration；不落盘） */
+export interface MigrationPlan {
+  id: string
+  /** false = 计划无法机械应用（reason 说明原因） */
+  applicable: boolean
+  /** applicable=false 时的原因；否则 null */
+  reason: string | null
+  /** 被替换的旧清单文件名；null = 清单已是 JSON */
+  manifestFileName: string | null
+  manifestBefore: string | null
+  manifestAfter: string | null
+  /** 入口文件（相对包目录）；null = 没有需要改写的入口 */
+  entryFile: string | null
+  entryBefore: string | null
+  entryAfter: string | null
+  lifecycle: Lifecycle
+  /** true = 迁移完成后包保持停用状态 */
+  deactivateAfter: boolean
+  version: string | null
+  notes: string[]
+}
+
+/** 迁移结果（POST /macros/{id}/migration） */
+export interface MigrationResult {
+  macro: MacroView
+  /** 迁移前原件的备份目录（绝对路径） */
+  backupDir: string
+  notes: string[]
+}
+
 export interface StateSnapshot {
   macros: MacroView[]
   server: ServerInfo
   /**
-   * 【待 mod 实现】宏目录根的磁盘绝对路径（如 `C:\Users\xxx\s\<mc>\config\neomacros\macros`），
+   * 宏目录根的磁盘绝对路径（如 `C:\Users\xxx\<mc>\config\neomacros\macros`），
    * 供面板「复制绝对路径」拼接；旧版 mod 无此字段，面板回退 `config/neomacros/macros` 口径。
    */
   macrosRoot?: string
@@ -91,6 +187,8 @@ export interface StateSnapshot {
 
 export interface Meta {
   api: number[]
+  /** 面板契约代数：2 = NeoMacros 0.9.0 的包模型；<2 视为 mod 过旧 */
+  contract: number
   modVersion: string
   gameVersion: string
   /** 构建渠道：release / dev / canary / local（旧版 mod 无此字段） */
@@ -170,11 +268,11 @@ export interface ConsoleEntry {
   seq: number
   /** 发射时刻 epoch 毫秒 */
   ts: number
-  /** manifest 名（全局唯一；展示/过滤时经宏列表解析为完整 id `category/name`） */
+  /** 所属包 id（展示/过滤时经宏列表解析为 package_id） */
   macro: string
   kind: ConsoleKind
   level: ConsoleLevel
-  /** 宏目录内相对 POSIX 路径；null = 未能定位（虚拟模块等） */
+  /** 包目录内相对 POSIX 路径；null = 未能定位（虚拟模块等） */
   file: string | null
   line: number | null
   col: number | null
@@ -198,7 +296,7 @@ export interface ConsoleResponse {
 
 /** DevTools 控制台 REPL 请求（POST /api/v1/console/eval） */
 export interface ConsoleEvalRequest {
-  /** 'devtools'（缺省）= 独立会话；否则为已加载宏的 manifest 名 */
+  /** 'devtools'（缺省）= 独立会话；否则为已加载包的 id */
   target?: string
   expression: string
 }
@@ -212,9 +310,9 @@ export interface NetworkEntry {
   method: string
   /** 完整 URL */
   url: string
-  /** 发起请求的宏 manifest 名；null = devtools REPL 或引擎外调用 */
+  /** 发起请求的包 id；null = devtools REPL 或引擎外调用 */
   initiator: string | null
-  /** 发起宏的入口脚本路径；null 同 initiator */
+  /** 发起包的入口脚本路径；null 同 initiator */
   initiatorFile: string | null
   /** 脚本显式设置的请求头 */
   requestHeaders: Record<string, string> | null
@@ -256,9 +354,8 @@ export type MacroAction = 'enable' | 'disable' | 'start' | 'stop' | 'reload'
 export interface TaskEntry {
   /** 唯一任务 id（本次游戏会话内自增） */
   id: number
-  /** manifest 名 */
+  /** 所属包 id */
   macro: string
-  category: MacroCategory
   status: 'running' | 'stopped'
   /** 启动方式：autostart / lifecycle / manual / reload */
   startedBy: string
@@ -266,8 +363,6 @@ export interface TaskEntry {
   startedAt: number
   /** 停止时刻 epoch 毫秒；0 = 运行中 */
   endedAt: number
-  /** startup 触发次数 */
-  triggers: number
   playerUuid: string | null
   playerName: string | null
   /** single / multi；未知为空 */
@@ -298,10 +393,8 @@ export interface JvmMemory {
 export interface ScriptMemory {
   /** 所属任务 id；0 = 共享 DevTools 会话 */
   taskId: number
-  /** manifest 名；共享会话为 "devtools" */
+  /** 包 id；共享会话为 "devtools" */
   name: string
-  /** 分类目录名；共享会话为 "devtools" */
-  category: string
   /** 脚本事件循环线程的累计分配字节数 */
   bytes: number
   /** 本条采样时刻 epoch 毫秒（逐脚本采样，可能略滞后于外层 ts） */
@@ -324,12 +417,13 @@ export interface MemoryResponse {
   lastSeq: number
 }
 
-/** W2 契约：新建宏脚手架（author 与 name 均为 [a-z0-9_]{1,64}，合成 package_id = author.name） */
+/** 新建包脚手架（author 与 name 均为 [a-z0-9_]{1,64}，合成 package_id = author.name） */
 export interface CreateMacroRequest {
-  category: MacroCategory
   author: string
   name: string
   description?: string
+  /** 装载时机：always / world / manual（缺省 world） */
+  lifecycle?: Lifecycle
 }
 
 /** W2 契约：受信设备（DeviceRegistry 记录） */

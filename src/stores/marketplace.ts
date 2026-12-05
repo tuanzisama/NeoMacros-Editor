@@ -248,17 +248,18 @@ export async function loadPreview(
 export async function runInstall(
   req: MarketplaceInstallRequest,
 ): Promise<MarketplaceInstallResponse> {
-  marketplace.busyIds.add(req.scriptId)
+  const busyKey = req.scriptId ?? req.packageId ?? ''
+  marketplace.busyIds.add(busyKey)
   try {
     const result = await installMarketplaceScript(req)
     await Promise.all([refreshMacros(), loadInstalled()])
     void loadCatalog()
-    if (marketplace.detail && marketplace.detail.id === req.scriptId) {
+    if (marketplace.detail && marketplace.detail.id === busyKey) {
       void loadDetail(marketplace.detail.sourceId, marketplace.detail.id)
     }
     return result
   } finally {
-    marketplace.busyIds.delete(req.scriptId)
+    marketplace.busyIds.delete(busyKey)
   }
 }
 
@@ -271,10 +272,10 @@ export async function runInstallUrl(
   return result
 }
 
-export async function runUninstall(packageId: string): Promise<void> {
+export async function runUninstall(packageId: string, opts?: { force?: boolean }): Promise<void> {
   marketplace.busyIds.add(packageId)
   try {
-    await uninstallMarketplaceScript(packageId)
+    await uninstallMarketplaceScript(packageId, opts)
     await Promise.all([refreshMacros(), loadInstalled()])
     void loadCatalog()
     if (marketplace.detail && marketplace.detail.id === packageId) {

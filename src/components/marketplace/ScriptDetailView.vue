@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /**
  * 市场脚本富详情页：
- * - 头部：返回列表、图标、标题/package_id/作者/来源/分类、版本切换下拉、安装/更新/打开编辑器/卸载；
- * - 4 标签页：概览 README（安全 Markdown + 元数据侧卡）、代码审查（文件树 + 只读 Monaco）、
- *   权限与安全（逐项解释 + 游戏内信任门说明）、版本历史（逐版本更新日志与单版本安装）。
+ * - 头部：返回列表、图标、标题/package_id/作者/来源、版本切换下拉、安装/更新/打开编辑器/卸载；
+ * - 标签页：概览 README（安全 Markdown + 元数据侧卡）、代码审查（文件树 + 只读 Monaco）、
+ *   依赖（直接依赖列表：范围 + 本机状态，点击经 locate 跳市场详情）、
+ *   权限与安全（逐项解释 + 游戏内信任门说明）、版本历史（逐版本更新日志与单版本安装）；
+ * - 卸载被 409 in_use 拦截时列出依赖本包的其他包，勾选强制后重试。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { CATEGORY_ICONS, CATEGORY_LABELS } from '@/types/api'
+import { useRouter } from 'vue-router'
 import {
   describePermission,
   type MarketplacePreviewFile,
@@ -14,6 +16,7 @@ import {
   type MarketplaceVersion,
 } from '@/types/marketplace'
 import { loadPreview, marketplace, runUninstall } from '@/stores/marketplace'
+import { locateMarketplace, marketplaceConflictFrom } from '@/api/marketplace'
 import { macros } from '@/stores/macros'
 import { openMacro } from '@/stores/editor'
 import { focusEditor, notify } from '@/stores/workspace'
@@ -26,6 +29,7 @@ import type { InstallIntent } from './InstallConfirmModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 const props = defineProps<{ detail: MarketplaceScriptDetail }>()
 const emit = defineEmits<{
@@ -33,7 +37,9 @@ const emit = defineEmits<{
   install: [intent: InstallIntent]
 }>()
 
-type DetailTab = 'readme' | 'code' | 'permissions' | 'versions'
+const router = useRouter()
+
+type DetailTab = 'readme' | 'code' | 'deps' | 'permissions' | 'versions'
 const activeTab = ref<DetailTab>('readme')
 const selectedVersion = ref(props.detail.latestVersion)
 const selectedPreviewPath = ref<string>('')
@@ -61,6 +67,9 @@ const versionOptions = computed(() =>
     label: `v${v.version}${v.version === props.detail.latestVersion ? '（最新）' : ''}`,
   })),
 )
+
+/** 直接依赖列表（Phase 4 字段；缺省时隐藏「依赖」页签） */
+const dependencies = computed(() => props.detail.dependencies ?? [])
 
 const renderedReadme = computed(() => {
   const md = props.detail.readme?.trim()
@@ -96,7 +105,6 @@ function triggerInstall(version?: MarketplaceVersion): void {
     sourceName: props.detail.sourceName,
     scriptId: props.detail.id,
     title: props.detail.title,
-    category: props.detail.category,
     version: v.version,
     sha256: v.sha256,
     permissions: v.permissions,
@@ -114,16 +122,61 @@ async function openInEditor(): Promise<void> {
   if (view) await openMacro(view)
 }
 
-async function doUninstall(): Promise<void> {
+/* ---- 卸载（in_use → 列出被依赖 + 强制） ---- */
+
+const inUseDependents = ref<string[]>([])
+const uninstallForce = ref(false)
+
+function openUninstallConfirm(): void {
+  inUseDependents.value = []
+  uninstallForce.value = false
+  confirmUninstall.value = true
+}
+
+async function doUninstall(force = false): Promise<void> {
   uninstalling.value = true
   try {
-    await runUninstall(props.detail.id)
+    await runUninstall(props.detail.id, { force })
     confirmUninstall.value = false
+    inUseDependents.value = []
     notify(`已卸载 ${props.detail.id}`, 'success')
+  } catch (e) {
+    const parsed = marketplaceConflictFrom(e)
+    if (parsed?.reason === 'in_use') {
+      inUseDependents.value = parsed.dependents
+      uninstallForce.value = false
+    } else {
+      notify(
+        e instanceof Error ? e.message : String(e),
+        'error',
+      )
+      confirmUninstall.value = false
+    }
+  } finally {
+    uninstalling.value = false
+  }
+}
+
+/* ---- 依赖跳转：经 locate 定位市场条目后切详情路由 ---- */
+
+const locatingId = ref('')
+
+async function jumpToDependency(packageId: string): Promise<void> {
+  locatingId.value = packageId
+  try {
+    const located = await locateMarketplace(packageId)
+    if (located.found && located.sourceId && located.scriptId) {
+      await router.push({
+        name: 'marketplace-detail',
+        params: { sourceId: located.sourceId, scriptId: located.scriptId },
+      })
+    } else {
+      notify(`未在已启用的市场来源中找到 ${packageId}`, 'warning')
+    }
   } catch (e) {
     notify(e instanceof Error ? e.message : String(e), 'error')
   } finally {
-    uninstalling.value = false
+    locatingId.value = ''
   }
 }
 
@@ -255,20 +308,22 @@ function fmtBytes(n: number): string {
 
     <!-- 详情头部 -->
     <header class="detail-header">
-      <div class="icon-lg" :class="detail.category">
+      <div class="icon-lg">
         <img v-if="detail.icon" :src="detail.icon" alt="" class="icon-img" />
-        <AppIcon
-          v-else
-          :name="CATEGORY_ICONS[detail.category]"
-          :size="28"
-        />
+        <AppIcon v-else name="package" :size="28" />
       </div>
 
       <div class="head-info">
         <div class="head-title-row">
           <h1>{{ detail.title }}</h1>
           <span class="chip mono">{{ detail.id }}</span>
-          <span class="chip">{{ CATEGORY_LABELS[detail.category] }}</span>
+          <span
+            v-if="(detail.dependencyCount ?? 0) > 0"
+            class="chip"
+            title="声明了依赖其他包"
+          >
+            依赖 {{ detail.dependencyCount }}
+          </span>
           <span class="chip" :class="{ official: detail.sourceBuiltin }">
             <AppIcon :name="detail.sourceBuiltin ? 'shield' : 'globe'" :size="11" />
             {{ detail.sourceName }}
@@ -322,7 +377,7 @@ function fmtBytes(n: number): string {
           v-if="detail.installed"
           class="btn btn-ghost danger-txt"
           :disabled="busy"
-          @click="confirmUninstall = true"
+          @click="openUninstallConfirm"
         >
           <AppIcon name="trash" :size="14" />
           卸载
@@ -343,13 +398,22 @@ function fmtBytes(n: number): string {
       <span>本地已修改文件：{{ detail.modifiedFiles.join(', ') }}（更新时会弹出二次确认）</span>
     </div>
 
-    <!-- 4 标签页导航 -->
+    <!-- 标签页导航 -->
     <nav class="tab-bar">
       <button class="tab-btn" :class="{ active: activeTab === 'readme' }" @click="activeTab = 'readme'">
         <AppIcon name="files" :size="14" /> 概览
       </button>
       <button class="tab-btn" :class="{ active: activeTab === 'code' }" @click="activeTab = 'code'">
         <AppIcon name="code" :size="14" /> 代码审查
+      </button>
+      <button
+        v-if="dependencies.length > 0 || (detail.dependencyCount ?? 0) > 0"
+        class="tab-btn"
+        :class="{ active: activeTab === 'deps' }"
+        @click="activeTab = 'deps'"
+      >
+        <AppIcon name="package" :size="14" /> 依赖
+        <span v-if="dependencies.length > 0" class="tab-count">{{ dependencies.length }}</span>
       </button>
       <button class="tab-btn" :class="{ active: activeTab === 'permissions' }" @click="activeTab = 'permissions'">
         <AppIcon name="shield" :size="14" /> 权限与安全
@@ -431,6 +495,38 @@ function fmtBytes(n: number): string {
       </div>
     </div>
 
+    <!-- Tab 3: 依赖 -->
+    <div v-else-if="activeTab === 'deps'" class="tab-pane deps-pane">
+      <div v-if="dependencies.length === 0" class="safe-banner">
+        <AppIcon name="check" :size="18" />
+        <div>
+          <strong>此脚本没有声明依赖</strong>
+          <p>独立包，安装后即可直接使用。</p>
+        </div>
+      </div>
+      <template v-else>
+        <p class="deps-hint">直接依赖（安装时会一并解析其传递依赖）；点击行可在已启用的市场来源中定位该包。</p>
+        <button
+          v-for="d in dependencies"
+          :key="d.packageId"
+          class="dep-row"
+          :disabled="locatingId === d.packageId"
+          @click="void jumpToDependency(d.packageId)"
+        >
+          <AppIcon name="package" :size="14" class="dep-icon" />
+          <span class="dep-id mono">{{ d.packageId }}</span>
+          <span class="dep-range mono">{{ d.range }}</span>
+          <span class="spacer" />
+          <span v-if="d.satisfied === true" class="chip safe">已满足</span>
+          <span v-else-if="d.installed === false || d.satisfied === false" class="chip warn">未满足</span>
+          <span v-else-if="d.installedVersion" class="chip safe">本机 v{{ d.installedVersion }}</span>
+          <span v-else class="chip">未安装</span>
+          <AppIcon v-if="locatingId === d.packageId" name="refresh" :size="13" class="dep-locating" />
+          <AppIcon v-else name="arrow-left" :size="13" class="dep-go" />
+        </button>
+      </template>
+    </div>
+
     <!-- Tab 3: 权限与安全 -->
     <div v-else-if="activeTab === 'permissions'" class="tab-pane perm-pane">
       <div v-if="permissionItems.length === 0" class="safe-banner">
@@ -494,15 +590,32 @@ function fmtBytes(n: number): string {
       </div>
     </div>
 
-    <!-- 卸载确认 -->
-    <AppModal v-if="confirmUninstall" title="确认卸载脚本" :width="420" @close="confirmUninstall = false">
+    <!-- 卸载确认（被依赖时 409 in_use → 列出 dependents，强制需勾选） -->
+    <AppModal v-if="confirmUninstall" title="确认卸载脚本" :width="460" @close="confirmUninstall = false">
       <p>
         确定卸载 <strong class="mono">{{ detail.id }}</strong>？这将删除宏目录及其启停/键位配置，且无法恢复。
       </p>
+      <div v-if="inUseDependents.length > 0" class="inuse-box">
+        <div class="inuse-title">
+          <AppIcon name="warn" :size="14" />
+          以下 {{ inUseDependents.length }} 个已安装脚本依赖本包，卸载后它们可能无法运行：
+        </div>
+        <ul>
+          <li v-for="d in inUseDependents" :key="d" class="mono">{{ d }}</li>
+        </ul>
+        <label class="force-check">
+          <AppCheckbox v-model="uninstallForce" />
+          <span>仍要卸载（依赖方将失去此包）</span>
+        </label>
+      </div>
       <template #footer>
         <button class="btn btn-ghost" @click="confirmUninstall = false">取消</button>
-        <button class="btn btn-danger" :disabled="uninstalling" @click="doUninstall">
-          {{ uninstalling ? '卸载中…' : '确认卸载' }}
+        <button
+          class="btn btn-danger"
+          :disabled="uninstalling || (inUseDependents.length > 0 && !uninstallForce)"
+          @click="doUninstall(inUseDependents.length > 0)"
+        >
+          {{ uninstalling ? '卸载中…' : inUseDependents.length > 0 ? '强制卸载' : '确认卸载' }}
         </button>
       </template>
     </AppModal>
@@ -559,14 +672,6 @@ function fmtBytes(n: number): string {
   justify-content: center;
   flex: none;
   overflow: hidden;
-}
-
-.icon-lg.event {
-  color: var(--warning);
-}
-
-.icon-lg.services {
-  color: var(--success);
 }
 
 .icon-img {
@@ -925,6 +1030,102 @@ function fmtBytes(n: number): string {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* ---- 依赖页签 ---- */
+
+.deps-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deps-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.dep-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  text-align: left;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.dep-row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated-2);
+}
+
+.dep-icon {
+  color: var(--accent);
+  flex: none;
+}
+
+.dep-id {
+  font-size: 12.5px;
+  color: var(--text-1);
+}
+
+.dep-range {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.dep-go {
+  color: var(--text-3);
+  flex: none;
+}
+
+.dep-locating {
+  color: var(--accent);
+  flex: none;
+  animation: dep-spin 1s linear infinite;
+}
+
+@keyframes dep-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.inuse-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  font-size: 12.5px;
+}
+
+.inuse-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.inuse-box ul {
+  margin: 8px 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-1);
+}
+
+.force-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
 .safe-banner {

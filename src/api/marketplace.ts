@@ -11,12 +11,15 @@ import type {
   MarketplaceInstallResponse,
   MarketplaceInstallUrlRequest,
   MarketplaceInstalledResponse,
+  MarketplaceLocateResult,
   MarketplacePreviewResponse,
   MarketplaceScriptDetail,
   MarketplaceSort,
   MarketplaceSource,
   MarketplaceSourcesResponse,
   MarketplaceViewMode,
+  ResolvePlan,
+  ResolveRequest,
   UpdateSourceRequest,
 } from '@/types/marketplace'
 
@@ -131,15 +134,37 @@ export async function installMarketplaceFromUrl(
   return res.json() as MarketplaceInstallResponse
 }
 
-export async function uninstallMarketplaceScript(packageId: string): Promise<void> {
+export async function uninstallMarketplaceScript(
+  packageId: string,
+  opts?: { force?: boolean },
+): Promise<void> {
   await client.request(
     'POST',
     `/api/v1/marketplace/uninstall/${encodeURIComponent(packageId)}`,
-    { body: JSON.stringify({ confirm: true }) },
+    { body: JSON.stringify({ confirm: true, force: opts?.force === true }) },
   )
 }
 
-/** 从 409 ApiError 中提取结构化市场冲突载荷（package_conflict / local_modified） */
+/**
+ * 依赖解析：安装/更新前取计划（复用/安装/替换步骤、权限并集、新来源与问题）。
+ * ok 计划带 planId（短期有效）；安装请求须回带 planId + acceptSources。
+ */
+export async function resolveMarketplace(req: ResolveRequest): Promise<ResolvePlan> {
+  const res = await client.request('POST', '/api/v1/marketplace/resolve', {
+    body: JSON.stringify(req),
+  })
+  return res.json() as ResolvePlan
+}
+
+/** 按包 id 在全部启用来源中定位市场条目（详情页依赖跳转用）。 */
+export async function locateMarketplace(packageId: string): Promise<MarketplaceLocateResult> {
+  const res = await client.request('GET', '/api/v1/marketplace/locate', {
+    query: { id: packageId },
+  })
+  return res.json() as MarketplaceLocateResult
+}
+
+/** 从 409 ApiError 中提取结构化市场冲突载荷（package_conflict / local_modified / in_use） */
 export function marketplaceConflictFrom(err: unknown): MarketplaceConflictPayload | null {
   if (!(err instanceof ApiError) || err.status !== 409) return null
   if (typeof err.payload !== 'object' || err.payload === null) return null
@@ -147,14 +172,20 @@ export function marketplaceConflictFrom(err: unknown): MarketplaceConflictPayloa
     reason?: unknown
     existingMacroId?: unknown
     modifiedFiles?: unknown
+    dependents?: unknown
   }
-  if (p.reason !== 'package_conflict' && p.reason !== 'local_modified') return null
+  if (p.reason !== 'package_conflict' && p.reason !== 'local_modified' && p.reason !== 'in_use') {
+    return null
+  }
   return {
     reason: p.reason,
     message: err.message,
     existingMacroId: typeof p.existingMacroId === 'string' ? p.existingMacroId : null,
     modifiedFiles: Array.isArray(p.modifiedFiles)
       ? p.modifiedFiles.filter((f): f is string => typeof f === 'string')
+      : [],
+    dependents: Array.isArray(p.dependents)
+      ? p.dependents.filter((d): d is string => typeof d === 'string')
       : [],
   }
 }

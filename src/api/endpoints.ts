@@ -10,19 +10,24 @@ import type {
   ConsoleEvalRequest,
   ConsoleResponse,
   CreateMacroRequest,
+  DependencyView,
   DeviceRecord,
   EventCatalog,
   EventCatalogEntry,
   FileSaveResult,
+  KeybindsResponse,
   LogEntry,
   LocatedError,
   LogsResponse,
   MacroAction,
-  MacroCategory,
   MacroView,
   MemoryResponse,
   Meta,
+  MigrationPlan,
+  MigrationResult,
   NetworkResponse,
+  RuntimePackage,
+  RuntimeServicesResponse,
   StateSnapshot,
   TasksResponse,
 } from '@/types/api'
@@ -177,12 +182,100 @@ export async function revokeDevice(id: string): Promise<void> {
   await client.request('DELETE', `/api/v1/devices/${id}`)
 }
 
-/** 修改宏类型（manifest category 重写，宏目录原地不动；端点已实现但面板未接线）。 */
-export async function moveMacro(from: string, to: MacroCategory): Promise<MacroView> {
-  const res = await client.request('POST', '/api/v1/macros/move', {
-    body: JSON.stringify({ from, to }),
+/** 运行态：一个包此刻注册了什么（hooks/keybindings/events/commands/dependencies/services）。 */
+export async function getRuntimePackage(id: string): Promise<RuntimePackage> {
+  const res = await client.request('GET', `/api/v1/runtime/packages/${encodeURIComponent(id)}`)
+  return res.json() as RuntimePackage
+}
+
+/** 运行态：正在提供服务的包列表（导出服务对象，含方法与调用计数）。 */
+export async function getRuntimeServices(): Promise<RuntimeServicesResponse> {
+  const res = await client.request('GET', '/api/v1/runtime/services')
+  return res.json() as RuntimeServicesResponse
+}
+
+/** 运行态：键位绑定注册表（neo.input.bindKey 的全部登记）。 */
+export async function getKeybinds(): Promise<KeybindsResponse> {
+  const res = await client.request('GET', '/api/v1/keybinds')
+  return res.json() as KeybindsResponse
+}
+
+/**
+ * 迁移：读取旧格式包的迁移计划（不落盘）。409 migration_not_needed = 已是包模型。
+ */
+export async function getMigrationPlan(id: string): Promise<MigrationPlan> {
+  const res = await client.request('GET', `/api/v1/macros/${encodeURIComponent(id)}/migration`)
+  return res.json() as MigrationPlan
+}
+
+/**
+ * 迁移：应用计划（mod 侧先备份原件再改写）。409 migration_not_applicable = 计划不可应用
+ * （startup 未找到/歧义、或存在无法改写的旧键位注册），错误 message 原样透传给对话框展示。
+ */
+export async function applyMigration(id: string): Promise<MigrationResult> {
+  const res = await client.request('POST', `/api/v1/macros/${encodeURIComponent(id)}/migration`)
+  return res.json() as MigrationResult
+}
+
+/* ---- 包依赖（Phase 4 契约；旧版 mod 无端点时 404 由调用方降级） ---- */
+
+/** 一个已安装包的直接依赖（含解析状态字段，Phase 4 增补均做可选） */
+export interface MacroDependencyEntry extends DependencyView {
+  satisfied?: boolean
+  installed?: boolean
+  installedVersion?: string | null
+  sourceId?: string | null
+  sourceName?: string | null
+}
+
+export interface MacroDependenciesResponse {
+  dependencies: MacroDependencyEntry[]
+}
+
+/** 列一个包声明的直接依赖。 */
+export async function getMacroDependencies(id: string): Promise<MacroDependenciesResponse> {
+  const res = await client.request(
+    'GET',
+    `/api/v1/macros/${encodeURIComponent(id)}/dependencies`,
+  )
+  const data = res.json() as { dependencies?: unknown }
+  return {
+    dependencies: Array.isArray(data.dependencies)
+      ? (data.dependencies as MacroDependencyEntry[])
+      : [],
+  }
+}
+
+/** 为一个包生成依赖安装计划（同市场 resolve，作用域为已装包）。 */
+export async function planMacroDependencies(id: string): Promise<unknown> {
+  const res = await client.request(
+    'POST',
+    `/api/v1/macros/${encodeURIComponent(id)}/dependencies/plan`,
+    { body: JSON.stringify({}) },
+  )
+  return res.json()
+}
+
+/** 应用一个依赖安装计划（请求体含 planId / installDependencies / acceptSources）。 */
+export async function installMacroDependencies(id: string, req: unknown): Promise<unknown> {
+  const res = await client.request(
+    'POST',
+    `/api/v1/macros/${encodeURIComponent(id)}/dependencies/install`,
+    { body: JSON.stringify(req) },
+  )
+  return res.json()
+}
+
+/** 校验一条依赖声明（name+range 是否在已启用来源中可满足）。 */
+export async function validateDependency(
+  name: string,
+  version?: string,
+  url?: string,
+): Promise<{ ok: boolean; message?: string; resolved?: unknown }> {
+  const res = await client.request('GET', '/api/v1/dependencies/validate', {
+    query: { name, version: version || undefined, url: url || undefined },
   })
-  return res.json() as MacroView
+  return res.json() as { ok: boolean; message?: string; resolved?: unknown }
 }
 
 /** 在系统文件管理器中打开（Explorer/访达/xdg-open）。mod 端待实现：docs/mod-api-pending.md §7.3 */

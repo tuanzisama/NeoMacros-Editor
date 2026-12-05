@@ -5,7 +5,6 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CATEGORY_ICONS, CATEGORY_LABELS, MACRO_CATEGORIES } from '@/types/api'
 import type {
   MarketplaceCatalogItem,
   MarketplaceSort,
@@ -93,13 +92,6 @@ function selectSource(sourceId: string): void {
   void loadCatalog()
 }
 
-function selectCategory(cat: string): void {
-  marketplace.filters.category = marketplace.filters.category === cat ? '' : cat
-  marketplace.filters.page = 1
-  if (isDetailRoute.value) void router.push({ name: 'marketplace' })
-  void loadCatalog()
-}
-
 function selectTag(tag: string): void {
   marketplace.filters.tag = marketplace.filters.tag === tag ? '' : tag
   marketplace.filters.page = 1
@@ -130,7 +122,6 @@ function openInstallForItem(item: MarketplaceCatalogItem): void {
     sourceName: item.sourceName,
     scriptId: item.id,
     title: item.title,
-    category: item.category,
     version: item.latestVersion,
     sha256: '',
     permissions: item.permissions,
@@ -267,27 +258,6 @@ onMounted(() => {
             <span class="src-dot" :class="{ ok: src.ok, err: !src.ok }" />
             <span class="grow truncate">{{ src.name }}</span>
             <span v-if="src.ok && src.scriptCount > 0" class="pill">{{ src.scriptCount }}</span>
-          </button>
-        </div>
-
-        <div class="nav-group">
-          <div class="group-title">脚本分类</div>
-          <button
-            class="nav-item"
-            :class="{ active: !marketplace.filters.category }"
-            @click="selectCategory('')"
-          >
-            <span class="grow">全部分类</span>
-          </button>
-          <button
-            v-for="cat in MACRO_CATEGORIES"
-            :key="cat"
-            class="nav-item"
-            :class="{ active: marketplace.filters.category === cat }"
-            @click="selectCategory(cat)"
-          >
-            <AppIcon :name="CATEGORY_ICONS[cat]" :size="13" />
-            <span class="grow">{{ CATEGORY_LABELS[cat] }}宏</span>
           </button>
         </div>
 

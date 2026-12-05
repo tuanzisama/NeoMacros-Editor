@@ -1,19 +1,22 @@
 <script setup lang="ts">
 /**
- * 安装 / 更新确认弹窗：
- * - 明示来源、目标分类、package_id、版本、SHA-256 与权限风险（绝不静默写 core.trust）；
- * - 初次安装默认勾选「安装后立即启用」，更新时保留现有启停与键位；
+ * 安装 / 更新确认弹窗（D-14 依赖解析版）：
+ * - 打开即 POST /marketplace/resolve 拿安装计划：依赖步骤表（复用/安装/替换徽标、
+ *   版本、来源、大小）+ 权限并集 + 新来源同意勾选 + 计划警告/问题；
+ * - 确认时回带 planId + installDependencies + acceptSources（旧版 mod 无 resolve
+ *   端点时 404 → 直接按无依赖路径安装）；
+ * - 明示来源、package_id、版本、SHA-256 与权限风险（绝不静默写 core.trust）；
  * - 遇到 409 package_conflict 仅提供「覆盖安装 / 取消」；
  * - 遇到 409 local_modified 列出被修改文件，允许跳编辑器备份或勾选强制覆盖。
  */
-import { computed, ref } from 'vue'
-import { CATEGORY_LABELS } from '@/types/api'
-import type { MacroCategory } from '@/types/api'
-import { describePermission, type MarketplaceConflictPayload } from '@/types/marketplace'
+import { computed, onMounted, ref } from 'vue'
+import { resolveMarketplace } from '@/api/marketplace'
+import { describePermission, type MarketplaceConflictPayload, type ResolvePlan } from '@/types/marketplace'
 import { marketplaceConflictFrom } from '@/api/marketplace'
 import { runInstall } from '@/stores/marketplace'
 import { openFile } from '@/stores/editor'
 import { focusEditor, notify } from '@/stores/workspace'
+import { ApiError } from '@/types/api'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
@@ -23,7 +26,6 @@ export interface InstallIntent {
   sourceName: string
   scriptId: string
   title: string
-  category: MacroCategory
   version: string
   sha256: string
   permissions: string[]
@@ -41,15 +43,96 @@ const errorText = ref('')
 const conflict = ref<MarketplaceConflictPayload | null>(null)
 const confirmForce = ref(false)
 
+/* ---- 依赖解析计划 ---- */
+
+const planLoading = ref(false)
+const plan = ref<ResolvePlan | null>(null)
+const planFailed = ref(false) // resolve 端点不可用（旧版 mod）→ 无依赖直装
+const planError = ref('')
+/** 用户同意引入的新来源 id */
+const acceptedSources = ref(new Set<string>())
+/** 是否一并安装计划中的依赖步骤 */
+const installDeps = ref(true)
+
+const hasDeps = computed(() => (plan.value?.steps.length ?? 0) > 0)
+
+const planExpired = computed(() => {
+  const exp = plan.value?.expiresAt
+  return typeof exp === 'number' && exp > 0 && Date.now() > exp
+})
+
 const permissionItems = computed(() =>
-  props.intent.permissions.map((p) => ({ key: p, ...describePermission(p) })),
+  (plan.value ? plan.value.permissionUnion : props.intent.permissions).map((p) => ({
+    key: p,
+    ...describePermission(p),
+  })),
 )
 
 const modalTitle = computed(() => (props.intent.isUpdate ? '确认更新脚本' : '确认安装脚本'))
 
+const ACTION_LABELS: Record<string, string> = {
+  satisfied: '复用',
+  install: '安装',
+  replace: '替换',
+}
+
+const ACTION_CLASS: Record<string, string> = {
+  satisfied: 'ok',
+  install: 'new',
+  replace: 'warn',
+}
+
+function fmtBytes(n: number): string {
+  if (!n || n <= 0) return '—'
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MiB`
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`
+  return `${n} B`
+}
+
+/** 勾选/取消一个待引入来源（AppCheckbox 回传布尔） */
+function toggleSource(id: string, v: boolean): void {
+  if (v) acceptedSources.value.add(id)
+  else acceptedSources.value.delete(id)
+}
+
+async function loadPlan(): Promise<void> {
+  planLoading.value = true
+  planError.value = ''
+  planFailed.value = false
+  try {
+    const res = await resolveMarketplace({
+      sourceId: props.intent.sourceId,
+      scriptId: props.intent.scriptId,
+      version: props.intent.version,
+    })
+    plan.value = res
+    acceptedSources.value = new Set()
+  } catch (e) {
+    plan.value = null
+    if (e instanceof ApiError && e.status === 404) {
+      // 旧版 mod 无 resolve：按无依赖路径直接安装
+      planFailed.value = true
+    } else {
+      planError.value = e instanceof ApiError ? e.message || e.label : String(e)
+    }
+  } finally {
+    planLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void loadPlan()
+})
+
 const canConfirm = computed(() => {
-  if (submitting.value) return false
+  if (submitting.value || planLoading.value) return false
   if (conflict.value?.reason === 'local_modified') return confirmForce.value
+  if (plan.value && !plan.value.ok) return false
+  if (planExpired.value) return false
+  // 计划引入了新来源时必须全部勾选同意
+  if (plan.value && plan.value.newSources.length > 0) {
+    if (plan.value.newSources.some((s) => !acceptedSources.value.has(s.id))) return false
+  }
   return true
 })
 
@@ -64,10 +147,17 @@ async function submit(options?: { overwrite?: boolean; force?: boolean }): Promi
       enabled: props.intent.isUpdate ? undefined : enableAfter.value,
       overwrite: options?.overwrite ?? conflict.value?.reason === 'package_conflict',
       force: options?.force ?? (conflict.value?.reason === 'local_modified' && confirmForce.value),
+      planId: plan.value?.planId ?? undefined,
+      installDependencies: plan.value ? installDeps.value : undefined,
+      acceptSources:
+        plan.value && plan.value.newSources.length > 0
+          ? plan.value.newSources.filter((s) => acceptedSources.value.has(s.id)).map((s) => s.id)
+          : undefined,
     })
+    const depNote = res.dependencies && res.dependencies.length > 0 ? `（连同 ${res.dependencies.length} 个依赖）` : ''
     const trustNote = res.requiresTrust ? '（含高危权限，运行前需在游戏内确认授权）' : ''
     notify(
-      `${props.intent.isUpdate ? '已更新' : '已安装'} ${res.record.packageId} v${res.record.installedVersion}${trustNote}`,
+      `${props.intent.isUpdate ? '已更新' : '已安装'} ${res.record.packageId} v${res.record.installedVersion}${depNote}${trustNote}`,
       'success',
     )
     emit('done')
@@ -95,7 +185,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 </script>
 
 <template>
-  <AppModal :title="modalTitle" :width="520" @close="emit('close')">
+  <AppModal :title="modalTitle" :width="580" @close="emit('close')">
     <div class="summary-box">
       <div class="kv-row">
         <span class="k">脚本</span>
@@ -106,8 +196,8 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
         <code class="v mono">{{ intent.scriptId }}</code>
       </div>
       <div class="kv-row">
-        <span class="k">来源 / 目录</span>
-        <span class="v">{{ intent.sourceName }} · <code class="mono">{{ intent.category }}/{{ intent.scriptId }}/</code> ({{ CATEGORY_LABELS[intent.category] }})</span>
+        <span class="k">来源</span>
+        <span class="v">{{ intent.sourceName }} · <code class="mono">{{ intent.scriptId }}/</code></span>
       </div>
       <div v-if="intent.sha256" class="kv-row">
         <span class="k">SHA-256</span>
@@ -121,6 +211,82 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
     >
       <AppIcon name="warn" :size="15" />
       <span>兼容性警告：{{ intent.compatibilityReason || '当前游戏或 Mod 版本不在声明的兼容范围内。' }}</span>
+    </div>
+
+    <!-- 依赖解析状态 -->
+    <div v-if="planLoading" class="resolve-state">
+      <AppIcon name="refresh" :size="13" class="spin" />
+      正在解析依赖…
+    </div>
+    <div v-else-if="planFailed" class="resolve-state dim">
+      当前 mod 未提供依赖解析，将按无依赖方式安装。
+    </div>
+    <div v-else-if="planError" class="alert warn">
+      <AppIcon name="warn" :size="15" />
+      <div>
+        <span>依赖解析失败：{{ planError }}</span>
+        <button class="link-btn" type="button" @click="loadPlan">重试</button>
+      </div>
+    </div>
+
+    <!-- 依赖项区块 -->
+    <div v-else-if="plan && hasDeps" class="deps-section">
+      <h4>
+        依赖项（{{ plan.steps.length }}）
+        <span v-if="planExpired" class="expired-tag">计划已过期</span>
+      </h4>
+      <table class="dep-table">
+        <thead>
+          <tr>
+            <th>包</th>
+            <th>动作</th>
+            <th>版本</th>
+            <th>来源</th>
+            <th>大小</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="s in plan.steps" :key="`${s.packageId}@${s.range}`" :title="`范围 ${s.range}（要求者：${s.requiredBy.join(', ')}）`">
+            <td class="mono" :title="s.packageId">{{ s.title || s.packageId }}</td>
+            <td>
+              <span class="action-badge" :class="ACTION_CLASS[s.action]">{{ ACTION_LABELS[s.action] ?? s.action }}</span>
+            </td>
+            <td class="mono">
+              <template v-if="s.action === 'replace'">
+                <span class="dim">{{ s.installedVersion }} → </span>{{ s.version }}
+              </template>
+              <template v-else>{{ s.installedVersion ?? s.version }}</template>
+            </td>
+            <td class="dim">{{ s.sourceName }}</td>
+            <td class="dim">{{ fmtBytes(s.size) }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <label v-if="planExpired" class="retry-row">
+        计划有效期已过，需重新解析后安装。
+        <button class="link-btn" type="button" @click="loadPlan">重新解析</button>
+      </label>
+      <label v-else class="opt-row">
+        <AppCheckbox v-model="installDeps" />
+        <span class="opt-label" @click="installDeps = !installDeps">同时安装 / 更新上述依赖</span>
+      </label>
+
+      <div v-if="plan.newSources.length > 0" class="new-sources">
+        <div class="ns-title">本计划将引入新的市场来源，需逐个同意：</div>
+        <label v-for="s in plan.newSources" :key="s.id" class="ns-row">
+          <AppCheckbox
+            :model-value="acceptedSources.has(s.id)"
+            @update:model-value="toggleSource(s.id, $event)"
+          />
+          <span class="ns-name">{{ s.name }}</span>
+          <span v-if="s.url" class="mono dim ns-url" :title="s.url">{{ s.url }}</span>
+        </label>
+      </div>
+
+      <ul v-if="plan.warnings.length > 0" class="plan-notes warn">
+        <li v-for="(w, i) in plan.warnings" :key="i">{{ w.message }}</li>
+      </ul>
     </div>
 
     <div class="perm-section">
@@ -141,7 +307,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
       </template>
       <div v-else class="safe-box">
         <AppIcon name="check" :size="14" />
-        <span>此脚本未声明任何高危权限（fs / net / command / java / packet）。</span>
+        <span>此脚本{{ plan ? '与依赖均未' : '' }}声明任何高危权限（fs / net / command / java / packet）。</span>
       </div>
     </div>
 
@@ -245,6 +411,147 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 
 .dim {
   color: var(--text-3);
+}
+
+.resolve-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.resolve-state.dim {
+  color: var(--text-3);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.deps-section {
+  margin-bottom: 12px;
+}
+
+.deps-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.expired-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+}
+
+.dep-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.dep-table th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-3);
+  padding: 3px 8px 3px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.dep-table td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: middle;
+}
+
+.action-badge {
+  display: inline-flex;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.action-badge.ok {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.action-badge.new {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.action-badge.warn {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+}
+
+.retry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--warning);
+}
+
+.new-sources {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+}
+
+.ns-title {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+
+.ns-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 2px 0;
+}
+
+.ns-name {
+  color: var(--text-1);
+  flex: none;
+}
+
+.ns-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--warning);
 }
 
 .perm-section {
@@ -404,5 +711,15 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
   gap: 8px;
   margin-top: 8px;
   cursor: pointer;
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.error-text {
+  font-size: 12px;
+  color: var(--danger);
 }
 </style>

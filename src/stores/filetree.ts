@@ -20,9 +20,9 @@ import { router } from '@/router'
 /** 可写扩展名白名单（契约 §1.2） */
 const FILE_EXT_RE = /\.(js|mjs|cjs|ya?ml|json|md|txt)$/i
 
-/** 清单文件（受保护：禁改名/删除/剪切） */
+/** 清单文件（受保护：禁改名/删除/剪切；包模型 neomacro.json + 迁移前旧 yml） */
 export function isManifestPath(rel: string): boolean {
-  return /(?:^|\/)neomacro\.ya?ml$/i.test(rel)
+  return /(?:^|\/)neomacro\.(?:ya?ml|json)$/i.test(rel)
 }
 
 export function validateFileName(name: string): string {
@@ -363,19 +363,19 @@ export function treePath(macroId: string, rel: string): string {
 }
 
 /**
- * 任务管理器 → 宏配置：跳到编辑器路由，树中展开并高亮 neomacro.yml，
+ * 任务管理器 → 宏配置：跳到编辑器路由，树中展开并高亮清单（neomacro.json），
  * 打开配置对话框。宏不在列表（加载失败/已删除）时提示且不跳转。
  */
 export async function revealMacroConfig(task: TaskEntry): Promise<void> {
-  const macro =
-    macros.macros.find((m) => m.id === task.macro) ??
-    macros.macros.find((m) => m.name === task.macro && m.category === task.category)
+  const macro = macros.macros.find(
+    (m) => m.id === task.macro || m.packageId === task.macro || m.name === task.macro,
+  )
   if (!macro) {
     notify(`宏 ${task.macro} 不在宏列表中（可能加载失败）`, 'warning')
     return
   }
   expandedIds.add(macro.id)
-  treeSelection.value = treePath(macro.id, 'neomacro.yml')
+  treeSelection.value = treePath(macro.id, 'neomacro.json')
   configTarget.value = macro
   workspace.sidebarOpen = true
   await router.push({ name: 'editor' })

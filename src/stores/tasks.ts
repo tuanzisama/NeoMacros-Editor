@@ -47,7 +47,7 @@ export const filteredTasks = computed<TaskEntry[]>(() => {
   return allTasks.value.filter((task) => {
     if (tasksStore.statusFilter && task.status !== tasksStore.statusFilter) return false
     if (!q) return true
-    const haystack = [task.macro, task.category, task.playerName ?? '', task.server ?? '']
+    const haystack = [task.macro, task.playerName ?? '', task.server ?? '']
       .join(' ')
       .toLowerCase()
     return haystack.includes(q)

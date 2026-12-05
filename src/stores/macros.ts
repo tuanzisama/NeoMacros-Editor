@@ -84,10 +84,21 @@ export async function runAction(id: string, action: MacroAction): Promise<void> 
     const view = await macroAction(id, action)
     upsert(view)
   } catch (e) {
-    notify(e instanceof ApiError ? e.label : String(e), 'error')
+    if (e instanceof ApiError && e.status === 409 && conflictReasonOf(e) === 'needs_migration') {
+      notify('该包为旧格式，需先迁移才能启停（在侧栏「需要迁移」组中处理）', 'warning')
+    } else {
+      notify(e instanceof ApiError ? e.label : String(e), 'error')
+    }
   } finally {
     macros.busy.delete(id)
   }
+}
+
+/** 409 冲突响应的结构化 reason（needs_migration / migration_not_applicable / …） */
+export function conflictReasonOf(e: ApiError): string | null {
+  if (typeof e.payload !== 'object' || e.payload === null) return null
+  const reason = (e.payload as { reason?: unknown }).reason
+  return typeof reason === 'string' ? reason : null
 }
 
 export async function toggleEnabled(m: MacroView): Promise<void> {
@@ -125,19 +136,16 @@ export function validateSlug(value: string, label: string): string {
   return ''
 }
 
-/** 名称校验（非空、[a-z0-9_]{1,64}、跨目录唯一） */
-export function validateName(name: string, ignoreId?: string): string {
-  const slugErr = validateSlug(name, '名称')
-  if (slugErr) return slugErr
-  if (macros.macros.some((m) => m.name === name && m.id !== ignoreId)) return '名称已存在（跨分类唯一）'
-  return ''
+/** 名称校验（非空、[a-z0-9_]{1,64}；裸 name 允许跨作者重复，唯一性由 package_id 保证） */
+export function validateName(name: string): string {
+  return validateSlug(name, '名称')
 }
 
 /** 包 ID 唯一性校验（author.name） */
 export function validatePackageId(author: string, name: string): string {
   if (!author || !name) return ''
   const pkgId = `${author}.${name}`
-  if (macros.macros.some((m) => (m.packageId ?? m.id.split('/')[1]) === pkgId)) {
+  if (macros.macros.some((m) => (m.packageId ?? m.id) === pkgId)) {
     return `包 ID ${pkgId} 已存在`
   }
   return ''
@@ -170,13 +178,28 @@ export function invalidateFiles(id: string): void {
   delete filesByMacro[id]
 }
 
-/** 清单 main 入口解析（缺省 index.js） */
+/** 清单文件名（包模型为 neomacro.json；迁移前的旧包仍可能是 neomacro.yml） */
+export const MANIFEST_JSON = 'neomacro.json'
+export const MANIFEST_LEGACY = 'neomacro.yml'
+
+/** 清单 main 入口解析（JSON 清单 main 字段；旧 yml 行级兜底；缺省 index.js） */
 export async function entryFileOf(m: MacroView): Promise<string> {
   try {
-    const manifest = await readFile(`${m.id}/neomacro.yml`)
-    const match = /^\s*main:\s*["']?([\w./-]+)["']?\s*$/m.exec(manifest.text)
-    const main = match?.[1]
-    if (main) return main
+    const manifest = await readFile(`${m.id}/${MANIFEST_JSON}`)
+    const parsed: unknown = JSON.parse(manifest.text)
+    const main =
+      typeof parsed === 'object' && parsed !== null
+        ? (parsed as Record<string, unknown>).main
+        : undefined
+    if (typeof main === 'string' && main.trim()) return main.trim()
+    return 'index.js'
+  } catch {
+    /* JSON 清单读不到再试旧 yml */
+  }
+  try {
+    const legacy = await readFile(`${m.id}/${MANIFEST_LEGACY}`)
+    const match = /^\s*main:\s*["']?([\w./-]+)["']?\s*$/m.exec(legacy.text)
+    if (match?.[1]) return match[1]
   } catch {
     /* 清单读不到则回落 index.js */
   }
@@ -184,11 +207,11 @@ export async function entryFileOf(m: MacroView): Promise<string> {
 }
 
 function sortFiles(items: string[]): string[] {
-  const rank = (p: string) => (/neomacro\.ya?ml$/i.test(p) ? 0 : 1)
+  const rank = (p: string) => (/neomacro\.(?:ya?ml|json)$/i.test(p) ? 0 : 1)
   return [...items].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
-/** 展开时取文件列表：缓存直返；端点 404 → 回落「neomacro.yml + 清单 main 入口」，不造假数据 */
+/** 展开时取文件列表：缓存直返；端点 404 → 回落「清单 + main 入口」，不造假数据 */
 export async function ensureFiles(id: string): Promise<MacroFiles> {
   const cached = filesByMacro[id]
   if (cached) return cached
@@ -203,7 +226,7 @@ export async function ensureFiles(id: string): Promise<MacroFiles> {
     if (e instanceof ApiError && e.status === 404) {
       const m = macros.macros.find((x) => x.id === id)
       const main = m ? await entryFileOf(m) : 'index.js'
-      entry.files = sortFiles(['neomacro.yml', main])
+      entry.files = sortFiles([MANIFEST_JSON, main])
     }
   } finally {
     entry.loading = false

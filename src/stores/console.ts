@@ -31,9 +31,11 @@ export const scriptConsole = reactive<ConsoleState>({
   error: '',
 })
 
-/** manifest 名 → 完整 id（category/name）；宏列表缺失时回退原名 */
+/** 控制台条目的宏字段（包 id）→ 完整 id；宏列表缺失时回退原名 */
 export function resolveMacroId(macroName: string): string {
-  const found = macros.macros.find((m) => m.name === macroName)
+  const found = macros.macros.find(
+    (m) => m.id === macroName || m.packageId === macroName || m.name === macroName,
+  )
   return found ? found.id : macroName
 }
 

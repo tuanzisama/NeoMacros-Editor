@@ -1,74 +1,84 @@
 <script setup lang="ts">
 /**
- * 宏「配置」= neomacro.yml 的结构化表单（声明即配置，新版 config: 块口径）。
- * 通用（入口=树选择 / 描述多行 / 版本作者）+ 类型专属：
- * 按键=键位录入（原版键名 + 修饰键）、事件=目录下拉单选、服务=lifecycle + autostart。
- * 保存：已知键行级替换，未知行/注释原样保留，缺键按结构追加（utils/manifest）。
+ * 宏「配置」= neomacro.json 清单的结构化表单（包模型，D-11）。
+ * 读取 JSON.parse → 表单字段（description/license/homepage/supportURL/main/
+ * lifecycle/permissions/keywords/dependencies/engines）→ 保存时只改写已知字段、
+ * 其余键原样保留，JSON.stringify(doc, null, 2) 写回（保存即热重载）。
+ * 包身份（package_id/author/name）只读展示；旧版 yml 清单的包提示先迁移。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getEventCatalog, readFile, writeFile } from '@/api/endpoints'
-import { ensureFiles, invalidateFiles, refresh } from '@/stores/macros'
+import { readFile, writeFile } from '@/api/endpoints'
+import { ensureFiles, invalidateFiles, refresh, MANIFEST_JSON, MANIFEST_LEGACY } from '@/stores/macros'
 import type { MacroFiles } from '@/stores/macros'
 import { buildTree } from '@/stores/filetree'
 import type { TreeNode } from '@/stores/filetree'
 import { notify } from '@/stores/workspace'
-import { KEYPRESS_EDGES, LIFECYCLE_LABELS } from '@/types/api'
-import type { EventCatalogEntry, MacroView } from '@/types/api'
 import { ApiError } from '@/types/api'
+import type { MacroView } from '@/types/api'
 import {
-  ensureConfigSection,
-  pruneEmptyConfig,
-  readConfigList,
-  readConfigString,
-  readTopString,
-  setConfigField,
-  setTopString,
+  listField,
+  mapField,
+  parseManifest,
+  setListField,
+  setMapField,
+  setStringField,
+  stringField,
+  stringifyManifest,
+  type ManifestDoc,
 } from '@/utils/manifest'
-import { comboLabel, isModifierCode, modifiersOf, vanillaOf } from '@/utils/keynames'
+import { LIFECYCLE_LABELS } from '@/types/api'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect, { type SelectOption } from '@/components/ui/AppSelect.vue'
-import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 
 const props = defineProps<{ macro: MacroView }>()
 const emit = defineEmits<{ close: [] }>()
 
 const loading = ref(true)
 const loadError = ref('')
+const legacyManifest = ref(false)
 const saving = ref(false)
 const serverError = ref('')
 
-/** 原始行缓存（保存时基于它做行级替换，保留未知行） */
-let originalLines: string[] = []
 /** 挂载时读取的 ETag（乐观并发） */
 let originalEtag = ''
+let doc: ManifestDoc | null = null
 
-/* ---- 通用 ---- */
+/* ---- 表单字段 ---- */
 
 const version = ref('')
-const packageId = ref('')
-const author = ref('')
 const description = ref('')
+const license = ref('')
+const homepage = ref('')
+const supportURL = ref('')
 const main = ref('')
+const lifecycle = ref<'always' | 'world' | 'manual'>('world')
+const permissions = ref<string[]>([])
+const keywords = ref<string[]>([])
+/** dependencies / engines 的表格行（name → range） */
+const depRows = ref<{ name: string; range: string }[]>([])
+const engineRows = ref<{ name: string; range: string }[]>([])
 
-/* ---- 按键宏：键位录入 + 触发边沿 ---- */
+/* ---- 标签编辑（permissions / keywords） ---- */
 
-const keyValue = ref<string | null>(null) // 原版键名（config.keypress.key_code）
-const keyMods = ref<string[]>([]) // 清单 modifiers 段（ctrl/shift/alt）
-const edge = ref('keypress')
-const capturing = ref(false)
-const pendingMods = ref<string[]>([])
+const permInput = ref('')
+const kwInput = ref('')
 
-/* ---- 事件宏：目录下拉单选 ---- */
+function addTag(list: string[], raw: string): string[] {
+  return [...new Set([...list, ...raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean)])]
+}
 
-const eventName = ref('')
-const declaredEvents = ref<string[]>([])
-const catalog = ref<EventCatalogEntry[] | null>(null) // null = 目录不可用（旧版 mod）
+function addPermission(): void {
+  if (!permInput.value.trim()) return
+  permissions.value = addTag(permissions.value, permInput.value)
+  permInput.value = ''
+}
 
-/* ---- 服务宏 ---- */
-
-const serviceLifecycle = ref<string>('always')
-const autostart = ref(false)
+function addKeyword(): void {
+  if (!kwInput.value.trim()) return
+  keywords.value = addTag(keywords.value, kwInput.value)
+  kwInput.value = ''
+}
 
 /* ---- 入口文件树选择 ---- */
 
@@ -77,149 +87,47 @@ const mainOpen = ref(false)
 const pickerRef = ref<HTMLElement | null>(null)
 const pickerExpanded = ref(new Set<string>())
 
-const EDGE_LABELS: Record<string, string> = {
-  keydown: '按下（keydown）',
-  keyup: '松开（keyup）',
-  keypress: '键位（keypress）',
-}
-
 const SCRIPT_EXT_RE = /\.(js|mjs|cjs)$/i
 
 onMounted(async () => {
   try {
-    const file = await readFile(`${props.macro.id}/neomacro.yml`)
-    originalLines = file.text.split(/\r?\n/)
+    const file = await readFile(`${props.macro.id}/${MANIFEST_JSON}`)
     originalEtag = file.etag
-    version.value = readTopString(originalLines, 'version') ?? ''
-    packageId.value = readTopString(originalLines, 'package_id') ?? props.macro.packageId ?? ''
-    author.value = readTopString(originalLines, 'author') ?? props.macro.author ?? ''
-    description.value = readTopString(originalLines, 'description') ?? ''
-    main.value = readTopString(originalLines, 'main') ?? ''
-
-    const on = readConfigString(originalLines, 'keypress', 'on')
-    edge.value = on && (KEYPRESS_EDGES as readonly string[]).includes(on) ? on : 'keypress'
-    keyValue.value = readConfigString(originalLines, 'keypress', 'key_code') || null
-    keyMods.value = readConfigList(originalLines, 'keypress', 'modifiers') ?? []
-
-    declaredEvents.value = readConfigList(originalLines, 'event', 'on') ?? []
-    eventName.value = declaredEvents.value[0] ?? ''
-
-    const lc = readConfigString(originalLines, 'service', 'lifecycle')
-    if (lc && lc in LIFECYCLE_LABELS) serviceLifecycle.value = lc
-    autostart.value = readConfigString(originalLines, 'service', 'autostart') === 'true'
+    const parsed = parseManifest(file.text)
+    if (!parsed.ok) {
+      loadError.value = parsed.error
+      return
+    }
+    doc = parsed.doc
+    version.value = stringField(doc, 'version')
+    description.value = stringField(doc, 'description')
+    license.value = stringField(doc, 'license')
+    homepage.value = stringField(doc, 'homepage')
+    supportURL.value = stringField(doc, 'supportURL')
+    main.value = stringField(doc, 'main')
+    const lc = stringField(doc, 'lifecycle')
+    if (lc === 'always' || lc === 'world' || lc === 'manual') lifecycle.value = lc
+    permissions.value = listField(doc, 'permissions')
+    keywords.value = listField(doc, 'keywords')
+    depRows.value = Object.entries(mapField(doc, 'dependencies')).map(([name, range]) => ({ name, range }))
+    engineRows.value = Object.entries(mapField(doc, 'engines')).map(([name, range]) => ({ name, range }))
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : String(e)
+    if (e instanceof ApiError && e.status === 404) {
+      // 无 JSON 清单：旧版 yml 包 → 引导迁移；彻底没有 → 报缺失
+      try {
+        await readFile(`${props.macro.id}/${MANIFEST_LEGACY}`)
+        legacyManifest.value = true
+      } catch {
+        loadError.value = `未找到 ${MANIFEST_JSON}（该目录不是包模型宏）`
+      }
+    } else {
+      loadError.value = e instanceof ApiError ? e.label : e instanceof Error ? e.message : String(e)
+    }
   } finally {
     loading.value = false
   }
-
-  if (props.macro.category === 'event') {
-    try {
-      const cat = await getEventCatalog()
-      catalog.value = cat ? cat.events : null
-    } catch {
-      catalog.value = null
-    }
-  }
   filesEntry.value = await ensureFiles(props.macro.id)
 })
-
-/* ---- 键位录入（窗口级捕获：拦截一切按键，Esc 取消） ---- */
-
-function onCaptureKeydown(e: KeyboardEvent): void {
-  e.preventDefault()
-  e.stopPropagation()
-  if (e.key === 'Escape') return stopCapture()
-  if (isModifierCode(e.code)) {
-    pendingMods.value = modifiersOf(e)
-    return
-  }
-  const vanilla = vanillaOf(e.code)
-  if (!vanilla) return // 未识别的 code，继续等
-  keyMods.value = modifiersOf(e)
-  keyValue.value = vanilla
-  stopCapture()
-}
-
-function onCaptureKeyup(e: KeyboardEvent): void {
-  e.preventDefault()
-  if (isModifierCode(e.code)) pendingMods.value = modifiersOf(e)
-}
-
-function stopCapture(): void {
-  if (!capturing.value) return
-  capturing.value = false
-  pendingMods.value = []
-  window.removeEventListener('keydown', onCaptureKeydown, true)
-  window.removeEventListener('keyup', onCaptureKeyup, true)
-}
-
-function toggleCapture(): void {
-  if (capturing.value) {
-    stopCapture()
-    return
-  }
-  pendingMods.value = []
-  capturing.value = true
-  window.addEventListener('keydown', onCaptureKeydown, true)
-  window.addEventListener('keyup', onCaptureKeyup, true)
-}
-
-function clearKey(): void {
-  keyValue.value = null
-  keyMods.value = []
-}
-
-const captureLabel = computed(() => {
-  if (capturing.value) {
-    return pendingMods.value.length > 0 ? `${comboLabel(pendingMods.value, null)}+…` : '按下按键…'
-  }
-  return keyValue.value ? comboLabel(keyMods.value, keyValue.value) : ''
-})
-
-onBeforeUnmount(stopCapture)
-
-/* ---- 事件目录下拉（domain 分组；已声明但目录缺失的事件保留为选项） ---- */
-
-const groupedEvents = computed(() => {
-  const known = new Set((catalog.value ?? []).map((e) => e.name))
-  const list: EventCatalogEntry[] = [
-    ...(catalog.value ?? []),
-    ...declaredEvents.value
-      .filter((n) => !known.has(n))
-      .map((n) => ({ name: n, cancellable: false })),
-  ]
-  const groups = new Map<string, EventCatalogEntry[]>()
-  for (const ev of list) {
-    const i = ev.name.indexOf(':')
-    const domain = i > 0 ? ev.name.slice(0, i) : '其他'
-    const bucket = groups.get(domain) ?? []
-    bucket.push(ev)
-    groups.set(domain, bucket)
-  }
-  for (const bucket of groups.values()) bucket.sort((a, b) => a.name.localeCompare(b.name))
-  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-})
-
-/* ---- AppSelect 选项 ---- */
-
-const EDGE_OPTIONS = computed<SelectOption[]>(() =>
-  KEYPRESS_EDGES.map((e) => ({ value: e, label: EDGE_LABELS[e] ?? e })),
-)
-
-const EVENT_OPTIONS = computed<SelectOption[]>(() =>
-  groupedEvents.value.flatMap(([domain, list]) =>
-    list.map((ev) => ({
-      value: ev.name,
-      label: ev.cancellable ? `${ev.name} · 可取消` : ev.name,
-      group: domain,
-    })),
-  ),
-)
-
-const LIFECYCLE_OPTIONS = computed<SelectOption[]>(() =>
-  Object.entries(LIFECYCLE_LABELS).map(([value, label]) => ({ value, label })),
-)
 
 /* ---- 入口树 ---- */
 
@@ -277,10 +185,6 @@ function onPickerRow(row: PickerRow): void {
   }
 }
 
-function fileIconOf(name: string): string {
-  return SCRIPT_EXT_RE.test(name) ? 'file-code' : /\.(ya?ml|json)$/i.test(name) ? 'files' : 'file-code'
-}
-
 function onDocPointer(e: PointerEvent): void {
   if (pickerRef.value && !pickerRef.value.contains(e.target as Node)) mainOpen.value = false
 }
@@ -294,36 +198,36 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer, 
 
 /* ---- 保存 ---- */
 
-const canSave = computed(
-  () => !loading.value && !saving.value && (props.macro.category !== 'event' || eventName.value !== ''),
-)
+const canSave = computed(() => !loading.value && !saving.value && doc !== null)
 
 async function save(): Promise<void> {
-  if (!canSave.value) return
+  if (doc === null || !canSave.value) return
   saving.value = true
   serverError.value = ''
   try {
-    const lines = [...originalLines]
-    setTopString(lines, 'version', version.value.trim())
-    setTopString(lines, 'description', description.value.trim())
-    setTopString(lines, 'main', main.value.trim())
-    if (props.macro.category === 'keypress') {
-      setConfigField(lines, 'keypress', 'on', edge.value)
-      setConfigField(lines, 'keypress', 'key_code', keyValue.value)
-      setConfigField(lines, 'keypress', 'modifiers', keyMods.value.length > 0 ? keyMods.value : null)
-      pruneEmptyConfig(lines)
-      ensureConfigSection(lines, 'keypress') // keypress 宏的必备块，键位清空后也不能剪
-    } else if (props.macro.category === 'event') {
-      setConfigField(lines, 'event', 'on', eventName.value)
-      pruneEmptyConfig(lines)
-    } else if (props.macro.category === 'services') {
-      setConfigField(lines, 'service', 'lifecycle', serviceLifecycle.value)
-      setConfigField(lines, 'service', 'autostart', autostart.value) // 裸布尔（引号会被清单校验拒绝）
-      pruneEmptyConfig(lines)
-    }
+    setStringField(doc, 'version', version.value)
+    setStringField(doc, 'description', description.value)
+    setStringField(doc, 'license', license.value)
+    setStringField(doc, 'homepage', homepage.value)
+    setStringField(doc, 'supportURL', supportURL.value)
+    setStringField(doc, 'main', main.value)
+    if (lifecycle.value === 'world') delete doc.lifecycle // world 为缺省，不写冗余键
+    else doc.lifecycle = lifecycle.value
+    setListField(doc, 'permissions', permissions.value)
+    setListField(doc, 'keywords', keywords.value)
+    setMapField(
+      doc,
+      'dependencies',
+      Object.fromEntries(depRows.value.map((r) => [r.name, r.range])),
+    )
+    setMapField(
+      doc,
+      'engines',
+      Object.fromEntries(engineRows.value.map((r) => [r.name, r.range])),
+    )
     const result = await writeFile(
-      `${props.macro.id}/neomacro.yml`,
-      `${lines.join('\n').replace(/\s*$/, '\n')}`,
+      `${props.macro.id}/${MANIFEST_JSON}`,
+      stringifyManifest(doc),
       originalEtag,
     )
     if (result.error) {
@@ -331,7 +235,7 @@ async function save(): Promise<void> {
     } else {
       notify('配置已保存并热重载', 'success')
     }
-    // 入口可能变化 → 文件列表失效；树显示跟随声明
+    // main 可能变化 → 文件列表失效；树显示跟随声明
     invalidateFiles(props.macro.id)
     void refresh()
     emit('close')
@@ -341,16 +245,64 @@ async function save(): Promise<void> {
     saving.value = false
   }
 }
+
+const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map(([value, label]) => ({
+  value,
+  label: `${label}（${value}）`,
+}))
 </script>
 
 <template>
-  <AppModal title="配置" :width="520" @close="emit('close')">
+  <AppModal title="配置" :width="540" @close="emit('close')">
     <div v-if="loading" class="hint">读取中…</div>
+
+    <!-- 旧版 yml 清单：先迁移 -->
+    <template v-else-if="legacyManifest">
+      <div class="legacy-box">
+        <AppIcon name="warn" :size="15" />
+        <div>
+          <strong>旧版清单（{{ MANIFEST_LEGACY }}）</strong>
+          <p>
+            该包尚未迁移到包模型（{{ MANIFEST_JSON }}）。请在侧栏「需要迁移」组中使用一键迁移，
+            或参照迁移指南手动改写后再编辑配置。
+          </p>
+        </div>
+      </div>
+    </template>
+
     <div v-else-if="loadError" class="error-text">{{ loadError }}</div>
+
     <template v-else>
-      <!-- 通用 -->
+      <!-- 包身份（只读） -->
+      <div class="identity-banner">
+        <div class="id-item">
+          <span class="id-label">package_id</span>
+          <code class="id-val">{{ stringField(doc ?? {}, 'package_id') || macro.packageId || macro.id }}</code>
+        </div>
+        <div class="id-item">
+          <span class="id-label">author</span>
+          <code class="id-val">{{ stringField(doc ?? {}, 'author') || macro.author }}</code>
+        </div>
+        <div class="id-item">
+          <span class="id-label">name</span>
+          <code class="id-val">{{ stringField(doc ?? {}, 'name') || macro.name }}</code>
+        </div>
+        <span class="hint">包身份与包目录名强绑定，不可原地修改。</span>
+      </div>
+
+      <div class="field-grid">
+        <div class="field">
+          <label>版本</label>
+          <input v-model="version" placeholder="1.0.0" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label>装载时机（lifecycle）</label>
+          <AppSelect v-model="lifecycle" :options="LIFECYCLE_OPTIONS" />
+        </div>
+      </div>
+
       <div class="field">
-        <label>入口</label>
+        <label>入口（main）</label>
         <div ref="pickerRef" class="picker">
           <button class="picker-toggle" type="button" @click="toggleMainPicker">
             <AppIcon name="file-code" :size="14" class="picker-icon" />
@@ -391,7 +343,7 @@ async function save(): Promise<void> {
                 <span class="name">{{ row.node.name }}</span>
               </template>
               <template v-else>
-                <AppIcon :name="fileIconOf(row.node.name)" :size="13" class="file-icon" />
+                <AppIcon name="file-code" :size="13" class="file-icon" />
                 <span class="name">{{ row.node.name }}</span>
               </template>
             </button>
@@ -399,6 +351,7 @@ async function save(): Promise<void> {
           </div>
         </div>
       </div>
+
       <div class="field">
         <label>描述</label>
         <textarea
@@ -409,78 +362,120 @@ async function save(): Promise<void> {
           spellcheck="false"
         />
       </div>
-      <div class="identity-banner">
-        <div class="id-item">
-          <span class="id-label">package_id</span>
-          <code class="id-val">{{ packageId || `${author}.${macro.name}` }}</code>
+
+      <div class="field-grid">
+        <div class="field">
+          <label>许可证（license）</label>
+          <input v-model="license" placeholder="MIT" spellcheck="false" />
         </div>
-        <div class="id-item">
-          <span class="id-label">author</span>
-          <code class="id-val">{{ author }}</code>
+        <div class="field">
+          <label>主页（homepage）</label>
+          <input v-model="homepage" placeholder="https://…" spellcheck="false" />
         </div>
-        <div class="id-item">
-          <span class="id-label">name</span>
-          <code class="id-val">{{ macro.name }}</code>
-        </div>
-        <span class="hint">包身份与宏目录名强绑定，不可原地修改。</span>
       </div>
+
       <div class="field">
-        <label>版本</label>
-        <input v-model="version" placeholder="1.0.0" spellcheck="false" />
+        <label>反馈地址（supportURL）</label>
+        <input v-model="supportURL" placeholder="https://…" spellcheck="false" />
       </div>
 
-      <!-- 按键宏 -->
-      <template v-if="macro.category === 'keypress'">
-        <div class="field">
-          <label>键位</label>
-          <div class="key-capture" :class="{ capturing }" role="button" @click="toggleCapture">
-            <template v-if="capturing">
-              <span class="key-label pending">{{ captureLabel }}</span>
-              <span class="key-side">Esc 取消</span>
-            </template>
-            <template v-else-if="keyValue">
-              <span class="key-label mono">{{ captureLabel }}</span>
-              <button class="key-clear" title="清除" @click.stop="clearKey">
-                <AppIcon name="close" :size="12" />
-              </button>
-            </template>
-            <template v-else>
-              <span class="key-label placeholder">点击录入按键</span>
-            </template>
-          </div>
-        </div>
-        <div class="field">
-          <label>触发边沿</label>
-          <AppSelect v-model="edge" :options="EDGE_OPTIONS" />
-          <span class="hint">keydown/keyup 为原始边沿（支持修饰键）；keypress 走原版键位绑定。</span>
-        </div>
-      </template>
-
-      <!-- 事件宏 -->
-      <template v-else-if="macro.category === 'event'">
-        <div class="field">
-          <label>事件</label>
-          <AppSelect v-model="eventName" :options="EVENT_OPTIONS" placeholder="选择事件…" />
-          <span v-if="catalog === null" class="hint">事件目录不可用（mod 未提供 /api/v1/events/catalog）</span>
-          <span v-else-if="declaredEvents.length > 1" class="hint">
-            原清单声明 {{ declaredEvents.length }} 个事件，保存后仅保留所选。
+      <div class="field">
+        <label>权限（permissions）</label>
+        <div class="chip-editor">
+          <span v-for="p in permissions" :key="p" class="tag-chip perm">
+            {{ p }}
+            <button class="tag-x" :title="`移除 ${p}`" @click="permissions = permissions.filter((x) => x !== p)">
+              <AppIcon name="close" :size="10" />
+            </button>
           </span>
+          <input
+            v-model="permInput"
+            class="tag-input"
+            placeholder="输入权限后回车（如 net / fs / command / java）"
+            spellcheck="false"
+            @keydown.enter.prevent="addPermission"
+          />
         </div>
-      </template>
+        <span class="hint">仅声明受控 API 所需的最小权限；未声明的能力不可调用。</span>
+      </div>
 
-      <!-- 服务宏 -->
-      <template v-else-if="macro.category === 'services'">
-        <div class="field">
-          <label>生命周期</label>
-          <AppSelect v-model="serviceLifecycle" :options="LIFECYCLE_OPTIONS" />
+      <div class="field">
+        <label>关键词（keywords）</label>
+        <div class="chip-editor">
+          <span v-for="k in keywords" :key="k" class="tag-chip">
+            #{{ k }}
+            <button class="tag-x" :title="`移除 ${k}`" @click="keywords = keywords.filter((x) => x !== k)">
+              <AppIcon name="close" :size="10" />
+            </button>
+          </span>
+          <input
+            v-model="kwInput"
+            class="tag-input"
+            placeholder="输入关键词后回车（用于市场检索）"
+            spellcheck="false"
+            @keydown.enter.prevent="addKeyword"
+          />
         </div>
-        <div class="field row">
-          <label>自启</label>
-          <ToggleSwitch v-model="autostart" />
-        </div>
-      </template>
+      </div>
 
-      <p class="hint">其余字段（license/homepage/permissions 等）直接在 neomacro.yml 里编辑。</p>
+      <div class="field">
+        <label>依赖（dependencies）</label>
+        <table v-if="depRows.length > 0" class="map-table">
+          <thead>
+            <tr>
+              <th>包 ID</th>
+              <th>版本范围</th>
+              <th class="col-x" />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in depRows" :key="i">
+              <td><input v-model="r.name" class="mono" spellcheck="false" /></td>
+              <td><input v-model="r.range" class="mono" placeholder="^1.0.0" spellcheck="false" /></td>
+              <td class="col-x">
+                <button class="tag-x" title="移除" @click="depRows.splice(i, 1)">
+                  <AppIcon name="close" :size="11" />
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <button class="add-row" type="button" @click="depRows.push({ name: '', range: '' })">
+          <AppIcon name="plus" :size="12" />
+          添加依赖
+        </button>
+        <span class="hint">依赖其他包时填写 package_id 与 npm 语义版本范围（如 ^1.2.0）。</span>
+      </div>
+
+      <div class="field">
+        <label>引擎约束（engines）</label>
+        <table v-if="engineRows.length > 0" class="map-table">
+          <thead>
+            <tr>
+              <th>引擎</th>
+              <th>版本范围</th>
+              <th class="col-x" />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in engineRows" :key="i">
+              <td><input v-model="r.name" class="mono" placeholder="neomacros" spellcheck="false" /></td>
+              <td><input v-model="r.range" class="mono" placeholder=">=0.9.0" spellcheck="false" /></td>
+              <td class="col-x">
+                <button class="tag-x" title="移除" @click="engineRows.splice(i, 1)">
+                  <AppIcon name="close" :size="11" />
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <button class="add-row" type="button" @click="engineRows.push({ name: '', range: '' })">
+          <AppIcon name="plus" :size="12" />
+          添加引擎约束
+        </button>
+      </div>
+
+      <p class="hint">其余清单字段（扩展键）在保存时原样保留，也可直接打开 {{ MANIFEST_JSON }} 编辑。</p>
     </template>
     <p v-if="serverError" class="error-text">{{ serverError }}</p>
     <template #footer>
@@ -497,11 +492,14 @@ async function save(): Promise<void> {
   margin-bottom: 12px;
 }
 
-.field.row {
+.field-grid {
   display: flex;
-  flex-direction: row; /* base.css 的 .field 是 column，须显式拉回行向 */
-  align-items: center;
-  justify-content: space-between;
+  gap: 10px;
+}
+
+.field-grid .field {
+  flex: 1;
+  min-width: 0;
 }
 
 .field label {
@@ -509,15 +507,6 @@ async function save(): Promise<void> {
   font-size: 12px;
   color: var(--text-2);
   margin-bottom: 4px;
-}
-
-.field.row label {
-  margin-bottom: 0;
-}
-
-.field-grid {
-  display: flex;
-  gap: 10px;
 }
 
 .identity-banner {
@@ -547,11 +536,6 @@ async function save(): Promise<void> {
   color: var(--text-2);
 }
 
-.field-grid .field {
-  flex: 1;
-  min-width: 0;
-}
-
 textarea.desc-input {
   resize: vertical;
   min-height: 56px;
@@ -575,8 +559,129 @@ textarea.desc-input {
   margin: 8px 0 0;
 }
 
+.legacy-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+.legacy-box svg {
+  color: var(--warning);
+  flex: none;
+  margin-top: 2px;
+}
+
+.legacy-box p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+}
+
 .mono {
   font-family: var(--font-mono);
+}
+
+/* ---- 标签编辑 ---- */
+
+.chip-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text-1);
+}
+
+.tag-chip.perm {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.tag-x {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+  background: transparent;
+  padding: 1px;
+  border-radius: 999px;
+}
+
+.tag-x:hover {
+  color: var(--danger);
+}
+
+.tag-input {
+  flex: 1;
+  min-width: 140px;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 12px;
+  color: var(--text-1);
+}
+
+/* ---- 映射表格 ---- */
+
+.map-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.map-table th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-3);
+  padding: 3px 6px 3px 0;
+}
+
+.map-table td {
+  padding: 2px 6px 2px 0;
+}
+
+.map-table input {
+  width: 100%;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.col-x {
+  width: 24px;
+  text-align: center;
+}
+
+.add-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--accent);
+  background: transparent;
+  padding: 3px 4px;
+}
+
+.add-row:hover {
+  text-decoration: underline;
 }
 
 /* ---- 入口树选择 ---- */
@@ -711,61 +816,5 @@ textarea.desc-input {
   font-size: 11px;
   color: var(--text-3);
   text-align: center;
-}
-
-/* ---- 键位录入 ---- */
-
-.key-capture {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
-  padding: 4px 8px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  user-select: none;
-  transition: border-color var(--dur) var(--ease);
-}
-
-.key-capture:hover {
-  border-color: var(--border-strong);
-}
-
-.key-capture.capturing {
-  border-color: var(--accent);
-}
-
-.key-label {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-}
-
-.key-label.placeholder {
-  font-family: inherit;
-  color: var(--text-3);
-}
-
-.key-label.pending {
-  color: var(--accent);
-}
-
-.key-side {
-  font-size: 11px;
-  color: var(--text-3);
-}
-
-.key-clear {
-  color: var(--text-3);
-  display: inline-flex;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-}
-
-.key-clear:hover {
-  color: var(--text-1);
-  background: var(--control);
 }
 </style>

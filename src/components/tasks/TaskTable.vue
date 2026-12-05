@@ -2,7 +2,7 @@
 /**
  * 任务管理器表格（DevTools 页签与活动栏主视图共用）。
  * 工具栏：状态过滤 + 搜索 + 列配置（settings 持久化）+ 刷新；
- * 行：名称点击跳宏配置（树中高亮 neomacro.yml）、宏文件列打开入口文件；
+ * 行：名称点击跳宏配置（树中高亮清单）、宏文件列打开入口文件；
  * 操作列：重启（新契约端点，旧 mod 404 提示）、调试（DevTools 控制台按宏过滤）、运行中可停止。
  */
 import { computed } from 'vue'
@@ -13,7 +13,6 @@ import { revealMacroConfig } from '@/stores/filetree'
 import { focusEditor, notify } from '@/stores/workspace'
 import { settings } from '@/stores/settings'
 import { formatBytes } from '@/components/devtools/consoleFormat'
-import { CATEGORY_LABELS } from '@/types/api'
 import type { TaskEntry } from '@/types/api'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
@@ -25,11 +24,8 @@ const COLUMNS = [
   { id: 'id', label: '任务ID' },
   { id: 'status', label: '状态' },
   { id: 'name', label: '任务名称' },
-  { id: 'type', label: '宏类型' },
-  { id: 'trigger', label: '触发' },
   { id: 'startedAt', label: '创建时间' },
   { id: 'duration', label: '持续时间' },
-  { id: 'triggers', label: '触发次数' },
   { id: 'mem', label: '内存' },
   { id: 'file', label: '宏文件' },
   { id: 'player', label: '玩家' },
@@ -61,17 +57,6 @@ function toggleColumn(id: string): void {
 
 function headerLabel(id: string): string {
   return COLUMNS.find((c) => c.id === id)?.label ?? id
-}
-
-/** 按键宏 → 生效按键+修饰键；事件宏 → 事件名（来自宏列表，缺失时退回 —） */
-function triggerText(task: TaskEntry): string {
-  const macro = macros.macros.find((m) => m.name === task.macro)
-  if (!macro) return '—'
-  if (macro.category === 'keypress') {
-    const mods = macro.modifiers.length > 0 ? `${macro.modifiers.join('+')}+` : ''
-    return `${mods}${macro.key ?? '未绑定'}`
-  }
-  return macro.on.join(', ') || '—'
 }
 
 function timeText(ts: number): string {
@@ -111,7 +96,9 @@ function openConfig(task: TaskEntry): void {
 
 /** 任务宏文件 → 编辑器：打开宏入口文件（编辑面板在主区，先聚焦） */
 async function openTaskMacro(task: TaskEntry): Promise<void> {
-  const macro = macros.macros.find((m) => m.name === task.macro)
+  const macro = macros.macros.find(
+    (m) => m.id === task.macro || m.packageId === task.macro || m.name === task.macro,
+  )
   focusEditor()
   if (macro) {
     await openMacro(macro)
@@ -182,20 +169,11 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
                   {{ task.macro }}
                 </button>
               </template>
-              <template v-else-if="col === 'type'">
-                {{ CATEGORY_LABELS[task.category] ?? task.category }}
-              </template>
-              <template v-else-if="col === 'trigger'">
-                <span class="trigger" :title="triggerText(task)">{{ triggerText(task) }}</span>
-              </template>
               <template v-else-if="col === 'startedAt'">
                 {{ timeText(task.startedAt) }}
               </template>
               <template v-else-if="col === 'duration'">
                 {{ durationText(task) }}
-              </template>
-              <template v-else-if="col === 'triggers'">
-                {{ task.triggers }}
               </template>
               <template v-else-if="col === 'mem'">
                 <span
@@ -206,10 +184,10 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
               <template v-else-if="col === 'file'">
                 <button
                   class="link mono"
-                  :title="`${task.macro}（${task.category}）— 点击跳转宏编辑面板`"
+                  :title="`${task.macro} — 点击跳转宏编辑面板`"
                   @click="void openTaskMacro(task)"
                 >
-                  {{ task.category }}/{{ task.macro }}
+                  {{ task.macro }}
                 </button>
               </template>
               <template v-else-if="col === 'player'">

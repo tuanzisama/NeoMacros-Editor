@@ -1,7 +1,9 @@
 /**
- * NeoMacros Marketplace API 类型定义（对齐 Mod 端 MarketplaceDtos & MarketplaceApiV1）。
+ * NeoMacros Marketplace API 类型定义
+ * （对齐 mod 端 MarketplaceDtos / MarketplaceApiV1；依赖解析部分以 Phase 4 实现为准，
+ *  字段全部做防御性可选，旧版 mod 缺字段时 UI 自动降级）。
  */
-import type { MacroCategory, MacroView } from './api'
+import type { MacroView } from './api'
 
 export type MarketplaceCompatStatus =
   | 'compatible'
@@ -74,7 +76,8 @@ export interface MarketplaceCatalogItem {
   title: string
   summary: string
   author: string
-  category: MacroCategory
+  /** 源索引的分类元数据（旧字段，仅做兼容保留，面板不再按类型渲染） */
+  category?: string
   tags: string[]
   license: string
   homepage: string
@@ -93,6 +96,8 @@ export interface MarketplaceCatalogItem {
   installedSourceId: string | null
   updateAvailable: boolean
   locallyModified: boolean
+  /** 直接依赖数（Phase 4 增补；旧版 mod 缺省） */
+  dependencyCount?: number
 }
 
 export interface MarketplaceSourceStatus {
@@ -113,6 +118,20 @@ export interface MarketplaceCatalogResponse {
   sources: MarketplaceSourceStatus[]
 }
 
+/** 详情页的直接依赖条目（Phase 4 增补；缺省时详情页隐藏「依赖」页签） */
+export interface MarketplaceDetailDependency {
+  packageId: string
+  /** 版本范围（npm 语义） */
+  range: string
+  /** 本机是否已装且满足范围 */
+  satisfied?: boolean
+  installedVersion?: string | null
+  installed?: boolean
+  sourceId?: string | null
+  sourceName?: string | null
+  locallyModified?: boolean
+}
+
 export interface MarketplaceScriptDetail {
   sourceId: string
   sourceName: string
@@ -121,7 +140,8 @@ export interface MarketplaceScriptDetail {
   title: string
   summary: string
   author: string
-  category: MacroCategory
+  /** 源索引的分类元数据（旧字段，仅做兼容保留，面板不再按类型渲染） */
+  category?: string
   tags: string[]
   license: string
   homepage: string
@@ -140,6 +160,10 @@ export interface MarketplaceScriptDetail {
   updateAvailable: boolean
   locallyModified: boolean
   modifiedFiles: string[]
+  /** 直接依赖列表（Phase 4 增补；旧版 mod 缺省） */
+  dependencies?: MarketplaceDetailDependency[]
+  /** 直接依赖数（Phase 4 增补；旧版 mod 缺省） */
+  dependencyCount?: number
 }
 
 export interface MarketplacePreviewFile {
@@ -163,7 +187,6 @@ export interface MarketplaceInstalledItem {
   packageId: string
   name: string
   macroId: string
-  category: MacroCategory
   sourceId: string
   sourceName: string
   installedVersion: string
@@ -174,6 +197,10 @@ export interface MarketplaceInstalledItem {
   installedAt: number
   updatedAt: number
   directUrl: string | null
+  /** 依赖本包的其他已安装包（Phase 4 增补；旧版 mod 缺省） */
+  dependents?: string[]
+  /** dependents.length（Phase 4 增补；旧版 mod 缺省） */
+  usedByCount?: number
 }
 
 export interface MarketplaceInstalledResponse {
@@ -182,12 +209,20 @@ export interface MarketplaceInstalledResponse {
 }
 
 export interface MarketplaceInstallRequest {
-  sourceId: string
-  scriptId: string
+  sourceId?: string
+  scriptId?: string
+  /** 按包 id 直装（配合 resolve({packageId})） */
+  packageId?: string
   version?: string
   enabled?: boolean
   force?: boolean
   overwrite?: boolean
+  /** resolve 计划 id（依赖解析通过后必须携带） */
+  planId?: string
+  /** 是否一并安装计划中的依赖步骤 */
+  installDependencies?: boolean
+  /** 用户同意引入的新来源 id 列表 */
+  acceptSources?: string[]
 }
 
 export interface MarketplaceInstallUrlRequest {
@@ -201,13 +236,70 @@ export interface MarketplaceInstallResponse {
   macro: MacroView
   record: MarketplaceInstalledItem
   requiresTrust: boolean
+  /** 本次随根包一并安装的依赖（Phase 4 增补；旧版 mod 缺省） */
+  dependencies?: MarketplaceInstalledItem[]
+}
+
+/** resolve 的一个有序步骤：复用已装（satisfied）/ 新装（install）/ 换版本（replace） */
+export interface ResolveStep {
+  packageId: string
+  title: string
+  /** 累计版本范围 */
+  range: string
+  requiredBy: string[]
+  action: 'satisfied' | 'install' | 'replace'
+  version: string
+  installedVersion: string | null
+  sourceId: string
+  sourceName: string
+  size: number
+  sha256: string
+  locallyModified: boolean
+  permissions: string[]
+  /** 该包自身声明的依赖（packageId → range） */
+  dependencies: Record<string, string>
+}
+
+/** resolve 计划（POST /marketplace/resolve）：ok 计划带 planId 且短期可安装；否则给 problems */
+export interface ResolvePlan {
+  planId: string | null
+  expiresAt: number | null
+  ok: boolean
+  root: { id: string; version: string; sourceId: string; sourceName: string } | null
+  steps: ResolveStep[]
+  /** 计划将引入的新市场来源（需用户勾选同意） */
+  newSources: { id: string; name: string; url?: string }[]
+  /** 全部步骤权限的并集 */
+  permissionUnion: string[]
+  warnings: { code: string; packageId?: string; message: string }[]
+  problems: { code: string; packageId?: string; message: string }[]
+}
+
+export interface ResolveRequest {
+  sourceId?: string
+  scriptId?: string
+  version?: string
+  packageId?: string
 }
 
 export interface MarketplaceConflictPayload {
-  reason: 'package_conflict' | 'local_modified'
+  reason: 'package_conflict' | 'local_modified' | 'in_use'
   message: string
   existingMacroId: string | null
   modifiedFiles: string[]
+  /** reason=in_use 时：依赖本包的其他包 id 列表 */
+  dependents: string[]
+}
+
+/** GET /marketplace/locate?id= ：按包 id 在全部源中定位市场条目（未命中 found=false） */
+export interface MarketplaceLocateResult {
+  found: boolean
+  packageId?: string
+  sourceId?: string | null
+  sourceName?: string | null
+  scriptId?: string | null
+  title?: string | null
+  installed?: boolean
 }
 
 export interface PermissionDescriptor {

@@ -13,7 +13,7 @@ import type { LocatedError, MacroView } from '@/types/api'
 import { notify } from './workspace'
 import { macros, entryFileOf, refresh } from './macros'
 
-export type FileLanguage = 'javascript' | 'yaml' | 'plaintext'
+export type FileLanguage = 'javascript' | 'yaml' | 'json' | 'plaintext'
 
 export interface EditorTab {
   path: string
@@ -81,10 +81,11 @@ export async function revealInEditor(path: string, macroId: string, line: number
   }
 }
 
-/** 仅 yml 走 YAML、js/ts（含 d.ts）走 JS 高亮，其余一律纯文本 */
+/** 仅 yml 走 YAML、js/ts（含 d.ts）走 JS、.json 走 JSON（清单 neomacro.json），其余一律纯文本 */
 export function languageOf(path: string): FileLanguage {
   if (/\.(yaml|yml)$/i.test(path)) return 'yaml'
   if (/\.(js|ts)$/i.test(path)) return 'javascript'
+  if (/\.json$/i.test(path)) return 'json'
   return 'plaintext'
 }
 
@@ -210,8 +211,8 @@ export async function save(path: string): Promise<boolean> {
     } else {
       notify('已保存并热重载', 'success')
     }
-    // 声明即配置：清单保存后同步树显示（名称/按键/生命周期跟随 yml）
-    if (/neomacro\.ya?ml$/i.test(tab.path)) void refresh()
+    // 声明即配置：清单保存后同步树显示（名称/生命周期等跟随清单）
+    if (/neomacro\.(?:ya?ml|json)$/i.test(tab.path)) void refresh()
     return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) {
