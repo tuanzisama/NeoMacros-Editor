@@ -89,7 +89,7 @@ export const marketplace = reactive<MarketplaceState>({
     source: '',
     category: '',
     tag: '',
-    sort: 'popular',
+    sort: 'relevance',
     view: 'discover',
     page: 1,
     pageSize: 24,

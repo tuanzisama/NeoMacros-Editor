@@ -74,6 +74,8 @@ function fmtDownloads(n: number): string {
     <p class="summary">{{ item.summary || '暂无简介' }}</p>
 
     <div class="badges-row">
+      <span v-if="item.deprecated" class="chip deprec-chip" :title="item.deprecated">已弃用</span>
+      <span v-if="item.visibility === 'private'" class="chip priv-chip" title="私有包">private</span>
       <span v-if="(item.dependencyCount ?? 0) > 0" class="chip dep-chip" title="声明了依赖其他包">
         <AppIcon name="package" :size="10" />
         依赖 {{ item.dependencyCount }}
@@ -294,6 +296,17 @@ function fmtDownloads(n: number): string {
 .warn-chip {
   color: var(--warning);
   background: color-mix(in srgb, var(--warning) 16%, transparent);
+}
+
+.deprec-chip {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.priv-chip {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  font-family: var(--font-mono);
 }
 
 .perm-chip {

@@ -18,6 +18,8 @@ import type {
   MarketplaceSource,
   MarketplaceSourcesResponse,
   MarketplaceViewMode,
+  PublishPackResult,
+  PublishStatusResponse,
   ResolvePlan,
   ResolveRequest,
   UpdateSourceRequest,
@@ -187,5 +189,63 @@ export function marketplaceConflictFrom(err: unknown): MarketplaceConflictPayloa
     dependents: Array.isArray(p.dependents)
       ? p.dependents.filter((d): d is string => typeof d === 'string')
       : [],
+  }
+}
+
+/* ---- 发布（§9.3：打包在 mod，上传直连 registry） ---- */
+
+/** 发布前置检查：清单合法、engines、依赖在 registry 上是否存在 */
+export async function publishStatus(packageId: string): Promise<PublishStatusResponse> {
+  const res = await client.request(
+    'POST',
+    `/api/v1/marketplace/publish/status/${encodeURIComponent(packageId)}`,
+    { body: JSON.stringify({}) },
+  )
+  return res.json() as PublishStatusResponse
+}
+
+/**
+ * 头值归一化：X-Neo-Manifest 按 mod 契约是 JSON 字符串编码（HTTP 头禁换行，mod 把
+ * neomacro.json 文本 JSON.stringify 后放进头）→ 起始为 `"` 时 JSON.parse 解包；
+ * 兼容旧式 percent-encoding（dev-stub 早期口径）；其余四个头（Package-Id/Version/Sha256/Size）是普通文本。
+ */
+function neoHeader(headers: Headers, name: string): string | null {
+  const v = headers.get(name)
+  if (v === null) return null
+  const trimmed = v.trim()
+  if (trimmed.startsWith('"')) {
+    try {
+      return JSON.parse(trimmed) as string
+    } catch {
+      return trimmed
+    }
+  }
+  if (/%[0-9A-Fa-f]{2}/.test(trimmed)) {
+    try {
+      return decodeURIComponent(trimmed)
+    } catch {
+      return trimmed
+    }
+  }
+  return trimmed
+}
+
+/**
+ * 打包：mod 以安装同款规则打 .tar.gz，响应 octet-stream + X-Neo-Package-Id /
+ * X-Neo-Version / X-Neo-Sha256 / X-Neo-Size / X-Neo-Manifest。
+ * editor 拿到字节后用自己的 API key 直传 registry（NM1 签名照常，本请求仍走 PanelClient）。
+ */
+export async function publishPack(packageId: string): Promise<PublishPackResult> {
+  const res = await client.request('POST', '/api/v1/marketplace/publish/pack', {
+    body: JSON.stringify({ id: packageId }),
+    headers: { Accept: 'application/octet-stream' },
+  })
+  return {
+    bytes: res.bytes,
+    packageId: neoHeader(res.headers, 'X-Neo-Package-Id') ?? packageId,
+    version: neoHeader(res.headers, 'X-Neo-Version') ?? '',
+    sha256: neoHeader(res.headers, 'X-Neo-Sha256') ?? '',
+    size: Number(neoHeader(res.headers, 'X-Neo-Size') ?? res.bytes.byteLength),
+    manifest: neoHeader(res.headers, 'X-Neo-Manifest'),
   }
 }

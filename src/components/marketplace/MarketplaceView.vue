@@ -20,6 +20,8 @@ import {
   runInstall,
 } from '@/stores/marketplace'
 import { notify } from '@/stores/workspace'
+import { requireSignIn } from '@/stores/account'
+import { connection } from '@/stores/connection'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import ScriptCard from './ScriptCard.vue'
@@ -27,6 +29,8 @@ import ScriptDetailView from './ScriptDetailView.vue'
 import InstallConfirmModal, { type InstallIntent } from './InstallConfirmModal.vue'
 import SourcesModal from './SourcesModal.vue'
 import DirectInstallModal from './DirectInstallModal.vue'
+import PublishWizard from './PublishWizard.vue'
+import AccountSection from '@/components/account/AccountSection.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,6 +38,7 @@ const router = useRouter()
 const isDetailRoute = computed(() => route.name === 'marketplace-detail')
 const installIntent = ref<InstallIntent | null>(null)
 const updatingAll = ref(false)
+const showPublish = ref(false)
 
 const sortModel = computed<string>({
   get: () => marketplace.filters.sort,
@@ -45,11 +50,18 @@ const sortModel = computed<string>({
 })
 
 const SORT_OPTIONS = [
-  { value: 'popular', label: '按热度' },
+  { value: 'relevance', label: '按相关性' },
+  { value: 'downloads', label: '下载最多' },
   { value: 'updated', label: '最近更新' },
-  { value: 'name', label: '按名称' },
-  { value: 'rating', label: '按评分' },
+  { value: 'newest', label: '最新发布' },
 ]
+
+/** 发布入口：未登录先弹登录，登录成功自动续跑向导 */
+function openPublish(): void {
+  requireSignIn(() => {
+    showPublish.value = true
+  })
+}
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(marketplace.total / marketplace.filters.pageSize)),
@@ -189,6 +201,15 @@ watch(
   syncRoute,
 )
 
+// boot 竞态兜底：直链进入本视图时 connect 尚在探测，首个请求会以「未配置服务地址」失败；
+// 连接到达 online 后重跑一次路由同步（catalog/detail 皆覆盖）。
+watch(
+  () => connection.status,
+  (status, prev) => {
+    if (status === 'online' && prev !== 'online') syncRoute()
+  },
+)
+
 onMounted(() => {
   syncRoute()
   if (route.name === 'marketplace-detail' && marketplace.sources.length === 0) {
@@ -278,6 +299,10 @@ onMounted(() => {
       </div>
 
       <div class="nav-footer">
+        <button class="btn btn-primary full" @click="openPublish">
+          <AppIcon name="upgrade" :size="13" />
+          发布包
+        </button>
         <button class="btn btn-ghost full" @click="marketplace.showSourcesModal = true">
           <AppIcon name="globe" :size="13" />
           管理市场来源
@@ -286,6 +311,8 @@ onMounted(() => {
           <AppIcon name="link" :size="13" />
           从 URL 安装
         </button>
+        <div class="nav-footer-sep" />
+        <AccountSection />
       </div>
     </aside>
 
@@ -438,6 +465,7 @@ onMounted(() => {
       v-if="marketplace.showDirectInstallModal"
       @close="marketplace.showDirectInstallModal = false"
     />
+    <PublishWizard v-if="showPublish" @close="showPublish = false" />
   </div>
 </template>
 
@@ -591,6 +619,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.nav-footer-sep {
+  height: 1px;
+  background: var(--divider);
+  margin: 2px 0;
 }
 
 .btn.full {

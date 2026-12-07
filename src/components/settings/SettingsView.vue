@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 设置页：连接（地址/本机设备/服务端设备）+ 编辑器 + 关于。 */
+/** 设置页：连接（地址/本机设备/服务端设备）+ 编辑器 + Registry 账号与实例 + 脚本市场 + 关于。 */
 import { ref, computed, onMounted } from 'vue'
 import { connection, connect as apiConnect, forgetDevice } from '@/stores/connection'
 import { macros } from '@/stores/macros'
@@ -7,8 +7,11 @@ import { settings, resetSettings } from '@/stores/settings'
 import { MONACO_LOCALES, LOCALE_LABELS } from '@/monaco/locale'
 import { notify, backToExplorer, selectActivity } from '@/stores/workspace'
 import { marketplace } from '@/stores/marketplace'
+import { account, signOut, switchRegistryBase } from '@/stores/account'
+import { fetchRegistryInfo, registryConfig } from '@/api/registry'
 import { listDevices, revokeDevice } from '@/api/endpoints'
 import type { DeviceRecord } from '@/types/api'
+import type { RegistryInfo } from '@/types/registry'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
@@ -90,8 +93,45 @@ async function revoke(id: string): Promise<void> {
   }
 }
 
+/* ---- Registry 实例与账号（E-R-2） ---- */
+
+const regUrlInput = ref(registryConfig.baseUrl)
+const regProbing = ref(false)
+const regProbeInfo = ref<RegistryInfo | null>(null)
+const regProbeError = ref('')
+
+async function probeRegistry(): Promise<void> {
+  const candidate = regUrlInput.value.trim()
+  if (!candidate || regProbing.value) return
+  regProbing.value = true
+  regProbeInfo.value = null
+  regProbeError.value = ''
+  try {
+    regProbeInfo.value = await fetchRegistryInfo(candidate)
+  } catch (e) {
+    regProbeError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    regProbing.value = false
+  }
+}
+
+async function applyRegistryUrl(): Promise<void> {
+  const candidate = regUrlInput.value.trim()
+  if (!candidate) return
+  try {
+    await switchRegistryBase(candidate)
+    notify(`registry 地址已更新：${registryConfig.baseUrl}`, 'success')
+    await probeRegistry()
+  } catch (e) {
+    notify(e instanceof Error ? e.message : String(e), 'error')
+  }
+}
+
+const accountDisplay = computed(() => account.user?.displayName || account.user?.username || '')
+
 onMounted(() => {
   if (connection.status === 'online') void loadDevices()
+  regUrlInput.value = registryConfig.baseUrl
 })
 
 function fmtUptime(ms: number): string {
@@ -223,11 +263,61 @@ function fmtUptime(ms: number): string {
         </div>
       </section>
 
+      <!-- Registry 实例与账号 -->
+      <section class="card">
+        <h2>Registry 账号</h2>
+        <div v-if="account.user" class="device-row">
+          <AppIcon name="explorer" :size="14" />
+          <span class="grow">
+            @{{ account.user.username }}
+            <span v-if="accountDisplay !== account.user.username" class="dim">（{{ accountDisplay }}）</span>
+          </span>
+          <span class="mono dim">{{ account.user.role ?? 'user' }}</span>
+          <button class="btn btn-ghost" @click="account.apiKeysModal = true">API keys</button>
+          <button class="btn btn-ghost" @click="account.myPackagesModal = true">我的包</button>
+          <button class="btn btn-ghost" @click="signOut">退出登录</button>
+        </div>
+        <div v-else class="device-row">
+          <AppIcon name="key" :size="14" />
+          <span class="grow dim">未登录 registry（登录后可发布包、管理 API keys 与私有源凭据）</span>
+          <button class="btn btn-primary" @click="account.loginModal = true; account.loginMode = 'login'">登录 / 注册</button>
+        </div>
+
+        <div class="sub">
+          <h3>Registry 实例地址</h3>
+          <div class="row">
+            <input v-model="regUrlInput" class="grow mono" placeholder="https://registry.neomacros.tuanzi.ink" spellcheck="false" @keydown.enter="probeRegistry" />
+            <button class="btn btn-ghost" :disabled="regProbing || !regUrlInput.trim()" @click="probeRegistry">
+              {{ regProbing ? '验证中…' : '验证' }}
+            </button>
+            <button class="btn btn-primary" :disabled="regProbing || regUrlInput.trim() === registryConfig.baseUrl" @click="applyRegistryUrl">
+              保存
+            </button>
+          </div>
+          <p class="hint">
+            registry 通道与面板到 mod 的通道完全独立（账号与发布直连 registry）；API key 按实例地址隔离存于 IndexedDB。
+          </p>
+          <p v-if="regProbeError" class="hint err-hint">验证失败：{{ regProbeError }}</p>
+          <div v-else-if="regProbeInfo" class="kv">
+            <span>实例名</span><span class="mono">{{ regProbeInfo.name }}</span>
+            <span>协议</span><span class="mono">schema {{ regProbeInfo.schema }}</span>
+            <span>能力</span>
+            <span>
+              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.search }">search</span>
+              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.distTags }">distTags</span>
+              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.deprecate }">deprecate</span>
+              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.privatePackages }">privatePackages</span>
+            </span>
+            <span>鉴权</span><span class="mono">{{ regProbeInfo.authModes.join(', ') }}</span>
+          </div>
+        </div>
+      </section>
+
       <!-- 脚本市场 -->
       <section class="card">
         <h2>脚本市场</h2>
         <p class="hint">
-          支持配置多个静态/动态 Marketplace 来源（含私有源自定义请求头），源列表保存在本机 Mod 配置中，多浏览器共享。
+          支持配置多个 registry 实例来源（可带凭据换下载 token），源列表保存在本机 Mod 配置中，多浏览器共享。
         </p>
         <div class="row">
           <button
@@ -419,5 +509,27 @@ h3 {
   height: 15px;
   accent-color: var(--accent);
   padding: 0;
+}
+
+.err-hint {
+  color: var(--danger);
+}
+
+.cap-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-right: 4px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.cap-chip.off {
+  background: var(--control);
+  color: var(--text-3);
+  text-decoration: line-through;
 }
 </style>

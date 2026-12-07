@@ -10,6 +10,8 @@
     "stub": "node dev-stub/server.mjs"
   },
   "dependencies": {
+    "@better-auth/api-key": "^1.7.29",
+    "better-auth": "^1.7.29",
     "dompurify": "^3.5.0",
     "marked": "^18.4.0",
     "monaco-editor": "^0.57.0",

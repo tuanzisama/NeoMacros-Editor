@@ -61,6 +61,14 @@ const currentVersion = computed<MarketplaceVersion | undefined>(
   () => props.detail.versions.find((v) => v.version === selectedVersion.value) ?? props.detail.versions[0],
 )
 
+/** registry 语义（§10.3）：整包/选中版本的弃用消息、dist-tags、私有徽标 */
+const packageDeprecated = computed(() => props.detail.deprecated ?? null)
+const currentDeprecated = computed(
+  () => currentVersion.value?.deprecated ?? packageDeprecated.value,
+)
+const isPrivate = computed(() => props.detail.visibility === 'private')
+const distTagEntries = computed(() => Object.entries(props.detail.distTags ?? {}))
+
 const versionOptions = computed(() =>
   props.detail.versions.map((v) => ({
     value: v.version,
@@ -317,6 +325,14 @@ function fmtBytes(n: number): string {
         <div class="head-title-row">
           <h1>{{ detail.title }}</h1>
           <span class="chip mono">{{ detail.id }}</span>
+          <span v-if="isPrivate" class="chip private" title="私有包：仅作者与授权 token 可见可装">private</span>
+          <span
+            v-if="packageDeprecated"
+            class="chip deprecated"
+            title="此包已被作者标记弃用"
+          >
+            已弃用
+          </span>
           <span
             v-if="(detail.dependencyCount ?? 0) > 0"
             class="chip"
@@ -384,6 +400,21 @@ function fmtBytes(n: number): string {
         </button>
       </div>
     </header>
+
+    <!-- 弃用横幅（registry 语义 §8.3） -->
+    <div v-if="packageDeprecated" class="notice danger-banner">
+      <AppIcon name="warn" :size="14" />
+      <span>
+        <strong>此包已被作者弃用</strong>
+        {{ packageDeprecated }}
+      </span>
+    </div>
+    <div v-else-if="currentDeprecated" class="notice danger-banner">
+      <AppIcon name="warn" :size="14" />
+      <span>
+        <strong>v{{ selectedVersion }} 已弃用：</strong>{{ currentDeprecated }}
+      </span>
+    </div>
 
     <!-- 兼容性 / 本地修改提示条 -->
     <div
@@ -558,10 +589,26 @@ function fmtBytes(n: number): string {
 
     <!-- Tab 4: 版本历史 -->
     <div v-else-if="activeTab === 'versions'" class="tab-pane versions-pane">
-      <div v-for="v in detail.versions" :key="v.version" class="ver-card">
+      <div v-if="distTagEntries.length > 0" class="dist-tags">
+        <span class="dist-label">dist-tags：</span>
+        <span v-for="[tag, ver] in distTagEntries" :key="tag" class="chip dist-tag mono">
+          {{ tag }} → v{{ ver }}
+          <button v-if="detail.versions.some((v) => v.version === ver)" type="button" @click="selectedVersion = ver">查看</button>
+        </span>
+      </div>
+      <div v-for="v in detail.versions" :key="v.version" class="ver-card" :class="{ deprecated: v.deprecated }">
         <div class="ver-head">
           <strong class="mono">v{{ v.version }}</strong>
           <span v-if="v.version === detail.latestVersion" class="chip official">最新</span>
+          <span
+            v-for="[tag] in distTagEntries.filter(([, ver]) => ver === v.version)"
+            :key="tag"
+            class="chip dist"
+            :title="`dist-tag: ${tag}`"
+          >
+            {{ tag }}
+          </span>
+          <span v-if="v.deprecated" class="chip warn" :title="v.deprecated">已弃用</span>
           <span v-if="detail.installed && detail.installedVersion === v.version" class="chip safe">当前已装</span>
           <span
             v-if="v.compatibility === 'incompatible_mc' || v.compatibility === 'incompatible_mod'"
@@ -581,6 +628,7 @@ function fmtBytes(n: number): string {
             安装此版本
           </button>
         </div>
+        <p v-if="v.deprecated" class="ver-deprecated">{{ v.deprecated }}</p>
         <p class="ver-log">{{ v.changelog || '无更新日志' }}</p>
         <div class="ver-foot mono">
           <span v-if="v.size">大小 {{ fmtBytes(v.size) }}</span>
@@ -758,6 +806,67 @@ function fmtBytes(n: number): string {
 .notice.warn svg {
   color: var(--warning);
   flex: none;
+}
+
+.notice.danger-banner {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--text-1);
+}
+
+.notice.danger-banner svg {
+  color: var(--danger);
+  flex: none;
+}
+
+.notice.danger-banner strong {
+  margin-right: 8px;
+}
+
+.chip.private {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  font-family: var(--font-mono);
+}
+
+.chip.deprecated {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.dist-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+
+.dist-label {
+  color: var(--text-3);
+}
+
+.chip.dist-tag {
+  gap: 4px;
+}
+
+.chip.dist-tag button {
+  background: transparent;
+  color: var(--accent);
+  font-size: 10.5px;
+  padding: 0 2px;
+}
+
+.chip.dist-tag button:hover {
+  text-decoration: underline;
+}
+
+.chip.dist {
+  color: var(--text-2);
 }
 
 .tab-bar {
@@ -1254,6 +1363,16 @@ function fmtBytes(n: number): string {
   font-size: 13px;
   color: var(--text-2);
   white-space: pre-wrap;
+}
+
+.ver-deprecated {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.ver-card.deprecated {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
 .ver-foot {

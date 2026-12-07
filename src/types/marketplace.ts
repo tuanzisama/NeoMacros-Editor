@@ -4,6 +4,10 @@
  *  字段全部做防御性可选，旧版 mod 缺字段时 UI 自动降级）。
  */
 import type { MacroView } from './api'
+import type { RegistryInfo } from './registry'
+
+/** mod 发布前置检查（§9.3 publish/status；类型定义见 types/registry.ts） */
+export type { PublishStatusResponse } from './registry'
 
 export type MarketplaceCompatStatus =
   | 'compatible'
@@ -11,7 +15,8 @@ export type MarketplaceCompatStatus =
   | 'incompatible_mc'
   | 'unknown'
 
-export type MarketplaceSort = 'popular' | 'updated' | 'name' | 'rating'
+/** CatalogQuery sort：与 registry /-/v1/search 对齐（§10.3） */
+export type MarketplaceSort = 'relevance' | 'downloads' | 'updated' | 'newest'
 export type MarketplaceViewMode = 'discover' | 'installed' | 'updates'
 
 export interface MarketplaceSource {
@@ -29,6 +34,8 @@ export interface MarketplaceSource {
   scriptCount: number
   lastFetchedAt: number
   supportsRemoteSearch: boolean
+  /** registry 源的能力探测缓存（§9.4：registryInfo；token 永不回显） */
+  registryInfo?: RegistryInfo | null
 }
 
 export interface MarketplaceSourcesResponse {
@@ -41,7 +48,14 @@ export interface AddSourceRequest {
   enabled?: boolean
   priority?: number
   headers?: Record<string, string>
+  /** registry 源可选凭据（§5.3：mod 换 token，identifier/password 不落盘） */
+  credentials?: RegistrySourceCredentials
   skipProbe?: boolean
+}
+
+export interface RegistrySourceCredentials {
+  identifier: string
+  password: string
 }
 
 export interface UpdateSourceRequest {
@@ -51,6 +65,8 @@ export interface UpdateSourceRequest {
   priority?: number
   headers?: Record<string, string>
   removeHeaders?: string[]
+  /** registry 凭据补登/重验证（换 token；identifier/password 不落盘） */
+  credentials?: RegistrySourceCredentials
 }
 
 export interface MarketplaceVersion {
@@ -65,6 +81,8 @@ export interface MarketplaceVersion {
   size: number
   compatibility: MarketplaceCompatStatus
   compatibilityReason: string
+  /** 版本级弃用消息（registry 语义；§9.4 投影 packument） */
+  deprecated?: string | null
 }
 
 export interface MarketplaceCatalogItem {
@@ -98,6 +116,9 @@ export interface MarketplaceCatalogItem {
   locallyModified: boolean
   /** 直接依赖数（Phase 4 增补；旧版 mod 缺省） */
   dependencyCount?: number
+  /** registry 语义（§9.4 catalog 增补；旧版 mod 缺省）：整包弃用消息 / 可见性 */
+  deprecated?: string | null
+  visibility?: 'public' | 'private'
 }
 
 export interface MarketplaceSourceStatus {
@@ -164,6 +185,11 @@ export interface MarketplaceScriptDetail {
   dependencies?: MarketplaceDetailDependency[]
   /** 直接依赖数（Phase 4 增补；旧版 mod 缺省） */
   dependencyCount?: number
+  /** registry 语义（§9.4 详情增补；旧版 mod 缺省）：dist-tags / 弃用 / 可见性 / registry 地址 */
+  distTags?: Record<string, string>
+  deprecated?: string | null
+  visibility?: 'public' | 'private'
+  registryUrl?: string | null
 }
 
 export interface MarketplacePreviewFile {
@@ -300,6 +326,17 @@ export interface MarketplaceLocateResult {
   scriptId?: string | null
   title?: string | null
   installed?: boolean
+}
+
+/** POST /marketplace/publish/pack 响应（§9.3：octet-stream + X-Neo-* 头投影） */
+export interface PublishPackResult {
+  bytes: ArrayBuffer
+  packageId: string
+  version: string
+  sha256: string
+  size: number
+  /** X-Neo-Manifest 文本（neomacro.json）；缺失时调用方回落文件 API 读取 */
+  manifest: string | null
 }
 
 export interface PermissionDescriptor {

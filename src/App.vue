@@ -41,7 +41,11 @@ import { startMemory, stopMemory, bindMemorySse } from '@/stores/memory'
 import { startTasks, stopTasks, bindTasksSse } from '@/stores/tasks'
 import { bindUpdateSse } from '@/stores/updates'
 import { bindMarketplaceSse, loadInstalled as loadMarketplaceInstalled } from '@/stores/marketplace'
+import { initAccount, handleOAuthPopupLanding, account } from '@/stores/account'
 import { sse } from '@/api/sse'
+import AccountModal from '@/components/account/AccountModal.vue'
+import ApiKeysModal from '@/components/account/ApiKeysModal.vue'
+import MyPackagesModal from '@/components/account/MyPackagesModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -138,6 +142,10 @@ async function handleDeepLink(link: DeepLink | null): Promise<void> {
 }
 
 onMounted(async () => {
+  // OAuth 回调落在本页（弹窗或整页跳转）：通知 opener / 清参数；随后 initAccount 用
+  // 浏览器 cookie 会话换取 API key（session 不落盘，刷新后由 API key 恢复 whoami）
+  handleOAuthPopupLanding()
+  void initAccount()
   // 服务端显式撤销此设备信任：立即清凭据降级、保留工作区并顶部红横幅提示
   sse.onRevoked((ev) => {
     handleDeviceRevoked(ev.deviceId)
@@ -236,6 +244,11 @@ watch(
 
     <NewMacroWizard v-if="workspace.showNewMacro" />
     <DeleteConfirm v-if="workspace.deleteTarget" />
+
+    <!-- Registry 账号（E-R-2）：全局挂载，marketplace 左栏与设置页共用 -->
+    <AccountModal v-if="account.loginModal" />
+    <ApiKeysModal v-if="account.apiKeysModal" @close="account.apiKeysModal = false" />
+    <MyPackagesModal v-if="account.myPackagesModal" @close="account.myPackagesModal = false" />
   </div>
 </template>
 

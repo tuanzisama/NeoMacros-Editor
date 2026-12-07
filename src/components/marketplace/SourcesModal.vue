@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /**
- * 多来源与私有源管理弹窗：启停、优先级排序、编辑、删除自定义源，以及脱敏的自定义 HTTP 请求头配置。
+ * 多来源管理弹窗（E-R-4）：添加源 = registry 表单（URL + 可选 identifier/password +
+ * 「验证并添加」——走 mod 的 sources 端点做 registry-info 探测与 /-/v1/login 换 token，
+ * 错误契约英文直出）；旧 headers 编辑保留（通用兜底）；registry 源显示实例名/能力徽标。
  */
 import { ref } from 'vue'
 import {
@@ -26,8 +28,11 @@ interface HeaderDraft {
 
 const newUrl = ref('')
 const newName = ref('')
+const newIdentifier = ref('')
+const newPassword = ref('')
 const newSkipProbe = ref(false)
 const newHeaders = ref<HeaderDraft[]>([])
+const showAdvanced = ref(false)
 const adding = ref(false)
 const addError = ref('')
 
@@ -37,6 +42,8 @@ const editUrl = ref('')
 const editKeepHeaderNames = ref<string[]>([])
 const editRemovedHeaders = ref<string[]>([])
 const editNewHeaders = ref<HeaderDraft[]>([])
+const editIdentifier = ref('')
+const editPassword = ref('')
 const savingEdit = ref(false)
 const editError = ref('')
 
@@ -63,18 +70,25 @@ async function onAdd(): Promise<void> {
   adding.value = true
   addError.value = ''
   try {
+    const identifier = newIdentifier.value.trim()
+    const password = newPassword.value
     const created = await createSource({
       url: newUrl.value.trim(),
       name: newName.value.trim() || undefined,
+      // registry 凭据（§5.3）：mod 用它探测 + 换 token；identifier/password 不落盘
+      credentials: identifier && password ? { identifier, password } : undefined,
       headers: collectHeaders(newHeaders.value),
       skipProbe: newSkipProbe.value,
     })
     newUrl.value = ''
     newName.value = ''
+    newIdentifier.value = ''
+    newPassword.value = ''
     newHeaders.value = []
     newSkipProbe.value = false
     notify(`已添加市场源：${created.name}`, 'success')
   } catch (e) {
+    // 401 invalid_credentials / 404 registry_unreachable 等契约英文直出
     addError.value = e instanceof Error ? e.message : String(e)
   } finally {
     adding.value = false
@@ -88,6 +102,8 @@ function startEdit(src: MarketplaceSource): void {
   editKeepHeaderNames.value = [...src.headerNames]
   editRemovedHeaders.value = []
   editNewHeaders.value = []
+  editIdentifier.value = ''
+  editPassword.value = ''
   editError.value = ''
 }
 
@@ -108,15 +124,20 @@ async function saveEdit(): Promise<void> {
   savingEdit.value = true
   editError.value = ''
   try {
+    const identifier = editIdentifier.value.trim()
+    const password = editPassword.value
     await editSource(editingId.value, {
       name: editName.value.trim(),
       url: editUrl.value.trim(),
+      // registry 凭据补登/重验证（可选）：mod 用它换新 token，密码不落盘
+      credentials: identifier && password ? { identifier, password } : undefined,
       headers: collectHeaders(editNewHeaders.value),
       removeHeaders: editRemovedHeaders.value.length > 0 ? editRemovedHeaders.value : undefined,
     })
     notify('市场源已更新', 'success')
     editingId.value = null
   } catch (e) {
+    // 401 invalid_credentials 等契约英文直出
     editError.value = e instanceof Error ? e.message : String(e)
   } finally {
     savingEdit.value = false
@@ -179,8 +200,19 @@ async function onRefreshOne(id: string): Promise<void> {
                 <input v-model="editName" spellcheck="false" />
               </div>
               <div class="field grow2">
-                <label>索引 URL</label>
+                <label>registry 地址</label>
                 <input v-model="editUrl" class="mono" spellcheck="false" />
+              </div>
+            </div>
+
+            <div v-if="src.supportsRemoteSearch" class="cred-row">
+              <div class="field grow">
+                <label>凭据 identifier（可选，重验证用）</label>
+                <input v-model="editIdentifier" class="mono" placeholder="留空 = 保持现有 token" spellcheck="false" />
+              </div>
+              <div class="field grow">
+                <label>密码（可选）</label>
+                <input v-model="editPassword" type="password" placeholder="••••••••" />
               </div>
             </div>
 
@@ -225,7 +257,13 @@ async function onRefreshOne(id: string): Promise<void> {
               <div class="src-title-row">
                 <span class="src-name">{{ src.name }}</span>
                 <span v-if="src.builtin" class="tag official">内置官方</span>
-                <span v-if="src.supportsRemoteSearch" class="tag">动态 API</span>
+                <span v-if="src.registryInfo" class="tag registry" :title="`registry 实例：${src.registryInfo.name}`">
+                  <AppIcon name="shield" :size="10" />
+                  {{ src.registryInfo.name }}
+                </span>
+                <span v-if="src.supportsRemoteSearch" class="tag">动态搜索</span>
+                <span v-if="src.registryInfo?.capabilities.privatePackages" class="tag">私有包</span>
+                <span v-if="src.registryInfo?.capabilities.distTags" class="tag">dist-tags</span>
                 <span v-if="src.headerNames.length > 0" class="tag mono" :title="`已配置请求头: ${src.headerNames.join(', ')}`">
                   <AppIcon name="lock" :size="10" />
                   {{ src.headerNames.join(', ') }}
@@ -272,40 +310,54 @@ async function onRefreshOne(id: string): Promise<void> {
     </div>
 
     <div class="add-section">
-      <h4>添加自定义市场源</h4>
+      <h4>添加 registry 源</h4>
       <div class="field-row">
         <div class="field grow2">
-          <label>索引 URL（index.json）</label>
+          <label>registry 地址（实例 base URL）</label>
           <input
             v-model="newUrl"
             class="mono"
-            placeholder="https://example.com/marketplace/index.json"
+            placeholder="https://registry.neomacros.tuanzi.ink"
             spellcheck="false"
             @keydown.enter="onAdd"
           />
         </div>
         <div class="field grow">
           <label>显示名称（可选）</label>
-          <input v-model="newName" placeholder="自动读取索引名称" spellcheck="false" @keydown.enter="onAdd" />
+          <input v-model="newName" placeholder="自动读取实例名" spellcheck="false" @keydown.enter="onAdd" />
         </div>
       </div>
 
-      <div class="headers-box">
-        <div class="headers-head">
-          <span class="sub-label">自定义 HTTP 请求头（可选，用于私有源鉴权）</span>
-          <button class="btn btn-ghost sm" type="button" @click="addHeaderRow(newHeaders)">
-            <AppIcon name="plus" :size="12" />
-            添加 Header
-          </button>
+      <div class="cred-row">
+        <div class="field grow">
+          <label>凭据 identifier（可选，邮箱或用户名）</label>
+          <input v-model="newIdentifier" class="mono" placeholder="you@example.com" spellcheck="false" @keydown.enter="onAdd" />
         </div>
-        <div v-for="(h, i) in newHeaders" :key="i" class="header-draft-row">
-          <input v-model="h.key" placeholder="如 Authorization" class="mono" spellcheck="false" />
-          <input v-model="h.value" type="password" placeholder="如 Bearer your-token" class="mono" spellcheck="false" />
-          <button class="btn btn-ghost sm" type="button" @click="removeHeaderRow(newHeaders, i)">
-            <AppIcon name="close" :size="12" />
-          </button>
+        <div class="field grow">
+          <label>密码（可选；私有包下载 token）</label>
+          <input v-model="newPassword" type="password" placeholder="仅用于换 token，不落盘" @keydown.enter="onAdd" />
         </div>
       </div>
+
+      <details class="advanced" :open="showAdvanced">
+        <summary @click.prevent="showAdvanced = !showAdvanced">高级：自定义 HTTP 请求头（通用兜底）</summary>
+        <div class="headers-box">
+          <div class="headers-head">
+            <span class="sub-label">同源隔离；registry 源通常无需手动配置（凭据自动换 token）</span>
+            <button class="btn btn-ghost sm" type="button" @click="addHeaderRow(newHeaders)">
+              <AppIcon name="plus" :size="12" />
+              添加 Header
+            </button>
+          </div>
+          <div v-for="(h, i) in newHeaders" :key="i" class="header-draft-row">
+            <input v-model="h.key" placeholder="如 Authorization" class="mono" spellcheck="false" />
+            <input v-model="h.value" type="password" placeholder="如 Bearer your-token" class="mono" spellcheck="false" />
+            <button class="btn btn-ghost sm" type="button" @click="removeHeaderRow(newHeaders, i)">
+              <AppIcon name="close" :size="12" />
+            </button>
+          </div>
+        </div>
+      </details>
 
       <div class="add-footer">
         <label class="skip-probe">
@@ -314,7 +366,7 @@ async function onRefreshOne(id: string): Promise<void> {
         </label>
         <button class="btn btn-primary" type="button" :disabled="!newUrl.trim() || adding" @click="onAdd">
           <AppIcon name="plus" :size="13" />
-          {{ adding ? '探测并添加中…' : '添加来源' }}
+          {{ adding ? '验证中…' : '验证并添加' }}
         </button>
       </div>
       <p v-if="addError" class="error-text">{{ addError }}</p>
@@ -397,6 +449,33 @@ async function onRefreshOne(id: string): Promise<void> {
 .tag.official {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.tag.registry {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.cred-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.advanced {
+  margin: 4px 0 10px;
+  font-size: 12px;
+}
+
+.advanced summary {
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.advanced[open] summary {
+  margin-bottom: 8px;
 }
 
 .dim {
