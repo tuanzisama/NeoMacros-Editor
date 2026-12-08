@@ -18,7 +18,7 @@ import { getMonaco, type Monaco } from '@/monaco/setup'
 import { resolvedTheme } from '@/theme'
 import { settings } from '@/stores/settings'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 
 /** 迁移指南（Docs 站的包模型迁移页） */
 const MIGRATION_GUIDE_URL = 'https://neomacros.tuanzi.ink/guide/migration'
@@ -182,14 +182,14 @@ function close(): void {
   <AppModal title="迁移到包模型" :width="760" @close="close">
     <!-- 已是包格式 -->
     <div v-if="notNeeded" class="ok-box">
-      <AppIcon name="check" :size="16" />
+      <i-codicon-check />
       <span>该包已是当前的包格式，无需迁移。</span>
     </div>
 
     <!-- 迁移完成 -->
     <div v-else-if="applied" class="done-wrap">
       <div class="ok-box">
-        <AppIcon name="check" :size="16" />
+        <i-codicon-check />
         <span>
           迁移完成：{{ applied.macro.packageId ?? applied.macro.id }} 现为包模型
           <span v-if="!applied.macro.enabled">（当前处于停用状态，启用后首次加载会重新询问权限）</span>。
@@ -206,7 +206,7 @@ function close(): void {
 
     <!-- 计划不可应用 -->
     <div v-else-if="notApplicableReason" class="alert danger">
-      <AppIcon name="warn" :size="15" />
+      <i-codicon-warning />
       <div>
         <strong>无法自动迁移</strong>
         <p>{{ notApplicableReason }}</p>
@@ -274,11 +274,11 @@ function close(): void {
     </div>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="close">取消</button>
-      <button v-if="plan && !notNeeded && !applied" class="btn btn-primary" :disabled="applying" @click="run">
-        <AppIcon name="upgrade" :size="13" />
+      <AppButton variant="ghost" @click="close">取消</AppButton>
+      <AppButton v-if="plan && !notNeeded && !applied" variant="primary" :disabled="applying" @click="run">
+        <i-codicon-arrow-circle-up class="btn-icon" />
         {{ applying ? '迁移中…' : '执行迁移' }}
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
@@ -301,12 +301,18 @@ function close(): void {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
   color: var(--success);
   background: color-mix(in srgb, var(--success) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
   margin-bottom: 12px;
+}
+
+.ok-box svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .done-wrap,
@@ -319,7 +325,7 @@ function close(): void {
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   margin-bottom: 12px;
   font-size: 12.5px;
   line-height: 1.6;
@@ -331,6 +337,8 @@ function close(): void {
 }
 
 .alert.danger > svg {
+  width: 15px;
+  height: 15px;
   color: var(--danger);
   flex: none;
   margin-top: 2px;
@@ -373,7 +381,7 @@ function close(): void {
 .notes,
 .side-effects {
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
   margin-bottom: 12px;
@@ -409,23 +417,27 @@ function close(): void {
 
 .diff-wrap {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
+/* Diff 页签：VS Code 式方角短条 + 主调下划线 */
 .diff-tabs {
   display: flex;
   gap: 2px;
-  padding: 4px 6px 0;
+  padding: 0 6px;
   background: var(--bg-app);
   border-bottom: 1px solid var(--divider);
 }
 
 .diff-tab {
-  padding: 5px 12px;
+  position: relative;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
   font-size: 12px;
   color: var(--text-2);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: transparent;
 }
 
@@ -434,13 +446,28 @@ function close(): void {
 }
 
 .diff-tab.active {
-  color: var(--accent);
+  color: var(--text-1);
   background: var(--bg-elevated);
   font-weight: 600;
+}
+
+.diff-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--accent);
 }
 
 .diff-host {
   height: 320px;
   background: var(--bg-editor);
+}
+
+.btn-icon {
+  width: 14px;
+  height: 14px;
 }
 </style>

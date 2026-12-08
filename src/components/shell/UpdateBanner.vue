@@ -7,7 +7,6 @@
 import { computed } from 'vue'
 import { connection } from '@/stores/connection'
 import { updates, dismissUpdate, ignoreUpdate } from '@/stores/updates'
-import AppIcon from '@/components/ui/AppIcon.vue'
 
 /** 已连接会话内才展示；连接页保持干净 */
 const visible = computed(() => connection.sessionEstablished && updates.latest !== null)
@@ -29,7 +28,7 @@ function openNotes(): void {
 
 <template>
   <div v-if="visible" class="update-banner" role="status">
-    <AppIcon name="warn" :size="15" />
+    <i-codicon-arrow-circle-up class="b-icon" />
     <span class="text">{{ text }}</span>
     <button class="banner-btn" @click="openNotes">查看更新</button>
     <button class="banner-btn ghost" title="跨会话不再提示此版本" @click="ignoreUpdate">
@@ -61,12 +60,18 @@ function openNotes(): void {
   white-space: nowrap;
 }
 
+.b-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
 .banner-btn {
   flex: none;
   background: var(--control);
   color: var(--text-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 11px;
   padding: 3px 10px;
   cursor: pointer;

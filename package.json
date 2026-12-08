@@ -21,11 +21,16 @@
     "vue-router": "4"
   },
   "devDependencies": {
+    "@iconify-json/codicon": "^1.2.79",
+    "@iconify-json/lucide": "^1.2.164",
     "@types/dompurify": "^3.2.0",
     "@types/node": "^24.19.2",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vue/tsconfig": "^0.9.1",
+    "playwright-core": "^1.65.2",
     "typescript": "~6.0.3",
+    "unplugin-icons": "^24.0.0",
+    "unplugin-vue-components": "^32.1.0",
     "vite": "^8.3.5",
     "vue-tsc": "^3.3.13"
   }

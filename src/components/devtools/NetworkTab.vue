@@ -19,8 +19,8 @@ import {
 import { resolveMacroId } from '@/stores/console'
 import { getNetworkBody } from '@/api/endpoints'
 import { formatMs, formatBytes, networkTypeLabel, networkName } from './consoleFormat'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
@@ -276,11 +276,10 @@ function togglePause(): void {
   <div class="network-tab">
     <div class="tab-toolbar">
       <AppSelect v-model="network.statusFilter" :options="STATUS_OPTIONS" class="net-select" title="状态筛选" />
-      <input
+      <AppInput
         v-model="network.search"
         class="log-search"
         placeholder="过滤：URL / 方法 / 发起者 / 错误…"
-        spellcheck="false"
       />
       <button
         class="tool"
@@ -288,10 +287,11 @@ function togglePause(): void {
         :title="network.paused ? '继续捕获' : '暂停捕获'"
         @click="togglePause"
       >
-        <AppIcon :name="network.paused ? 'play' : 'pause'" :size="13" />
+        <i-codicon-debug-pause v-if="!network.paused" class="tool-ic" />
+        <i-codicon-play v-else class="tool-ic" />
       </button>
       <button class="tool" title="清空视图" @click="clearNetworkView()">
-        <AppIcon name="trash" :size="13" />
+        <i-codicon-trash class="tool-ic" />
       </button>
     </div>
 
@@ -322,7 +322,7 @@ function togglePause(): void {
               <td class="col-name">
                 <span class="name-text">{{ networkName(row.url) }}</span>
               </td>
-              <td class="col-method">{{ row.method }}</td>
+              <td class="col-method"><span class="method-chip">{{ row.method }}</span></td>
               <td class="col-status"><span :class="statusClass(row)">{{ statusText(row) }}</span></td>
               <td class="col-type">{{ typeText(row) }}</td>
               <td class="col-size">{{ sizeText(row) }}</td>
@@ -351,7 +351,7 @@ function togglePause(): void {
           </button>
           <span class="detail-spacer" />
           <button class="tool" title="关闭详情 (Esc)" @click="closeDetail">
-            <AppIcon name="close" :size="13" />
+            <i-codicon-close class="tool-ic" />
           </button>
         </div>
 
@@ -580,20 +580,14 @@ function togglePause(): void {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--divider);
   flex: none;
 }
 
 .net-select,
 .log-search {
-  background: var(--control);
-  color: var(--text-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
   font-size: 12px;
-  padding: 3px 8px;
-  outline: none;
 }
 
 .log-search {
@@ -601,17 +595,23 @@ function togglePause(): void {
   min-width: 0;
 }
 
+.tool-ic {
+  width: 14px;
+  height: 14px;
+}
+
 .tab-toolbar .tool {
   background: transparent;
   border: none;
   color: var(--text-3);
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  flex: none;
 }
 
 .tab-toolbar .tool:hover {
@@ -658,7 +658,7 @@ function togglePause(): void {
 .net-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-mono);
 }
 
@@ -670,13 +670,13 @@ function togglePause(): void {
   color: var(--text-3);
   text-align: left;
   font-weight: 500;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--divider);
   white-space: nowrap;
 }
 
 .net-table td {
-  padding: 4px 10px;
+  padding: 2px 10px;
   border-bottom: 1px solid var(--divider);
   color: var(--text-1);
   white-space: nowrap;
@@ -691,7 +691,7 @@ function togglePause(): void {
 }
 
 .net-table tbody tr.selected td {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--selected);
 }
 
 .col-name {
@@ -707,8 +707,18 @@ function togglePause(): void {
 }
 
 .col-method {
-  width: 56px;
+  width: 64px;
+}
+
+/* 方法徽标：mono 小块（Chrome 方法列的低调变体） */
+.method-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--control);
   color: var(--text-2);
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .col-status {
@@ -760,7 +770,7 @@ function togglePause(): void {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--divider);
-  background: var(--bg-elevated-2, var(--bg-chrome));
+  background: var(--bg-elevated-2);
 }
 
 .detail-tabs {
@@ -881,11 +891,11 @@ function togglePause(): void {
 .raw-headers {
   margin: 4px 0 0 14px;
   padding: 8px;
-  background: var(--control);
+  background: var(--bg-editor);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--text-1);
   white-space: pre-wrap;
@@ -995,11 +1005,11 @@ function togglePause(): void {
 .body-preview {
   margin: 0;
   padding: 8px;
-  background: var(--control);
+  background: var(--bg-editor);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text-1);
   white-space: pre-wrap;

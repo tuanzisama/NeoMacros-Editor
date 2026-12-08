@@ -7,7 +7,8 @@ import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import { devtoolsTabs } from './registry'
 import { workspace } from '@/stores/workspace'
 import { settings } from '@/stores/settings'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppTabs from '@/components/ui/AppTabs.vue'
+import type { TabDef } from '@/components/ui/AppTabs.vue'
 
 const DT_MIN = 120
 const DT_MAX = 600
@@ -53,6 +54,9 @@ const activeDef = computed(() => {
   const hit = devtoolsTabs.find((t) => t.id === workspace.devtoolsTab)
   return hit ?? devtoolsTabs[0]
 })
+
+/** AppTabs 数据源（id/label 与 registry 一致） */
+const tabDefs = computed<TabDef[]>(() => devtoolsTabs.map((t) => ({ id: t.id, label: t.label })))
 
 /* ---- Document Picture-in-Picture：不支持时入口直接隐藏 ---- */
 
@@ -141,15 +145,12 @@ onBeforeUnmount(() => {
     <div class="dt-resizer" title="拖拽调高，双击复位" @pointerdown="startResize" @dblclick="resetHeight" />
 
     <div class="dt-tabstrip">
-      <button
-        v-for="tab in devtoolsTabs"
-        :key="tab.id"
-        class="dt-tab"
-        :class="{ on: activeDef.id === tab.id }"
-        @click="workspace.devtoolsTab = tab.id"
-      >
-        {{ tab.label }}
-      </button>
+      <AppTabs
+        class="dt-tabs"
+        :tabs="tabDefs"
+        :model-value="activeDef.id"
+        @update:model-value="(v) => (workspace.devtoolsTab = v)"
+      />
 
       <div class="dt-tools">
         <button
@@ -159,10 +160,10 @@ onBeforeUnmount(() => {
           :title="pipActive ? '退出独立窗口' : '独立窗口'"
           @click="togglePip"
         >
-          <AppIcon name="pip" :size="13" />
+          <i-lucide-picture-in-picture-2 class="dt-tool-icon" />
         </button>
         <button v-if="!pipActive" class="dt-tool" title="关闭" @click="workspace.bottomPanelOpen = false">
-          <AppIcon name="close" :size="13" />
+          <i-codicon-close class="dt-tool-icon" />
         </button>
       </div>
     </div>
@@ -211,44 +212,27 @@ onBeforeUnmount(() => {
 
 .dt-tabstrip {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   height: 30px;
   padding: 0 8px;
   border-bottom: 1px solid var(--divider);
   flex: none;
 }
 
-.dt-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 100%;
+/* AppTabs 条占满剩余宽度，去掉组件自带底边线（tabstrip 已有） */
+.dt-tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+.dt-tabs :deep(.app-tabs) {
+  border-bottom: none;
+  min-height: 100%;
+}
+
+.dt-tabs :deep(.tab) {
   padding: 0 12px;
   font-size: 11px;
-  color: var(--text-2);
-  border-radius: 0;
-  transition:
-    color var(--dur) var(--ease),
-    background var(--dur) var(--ease);
-}
-
-.dt-tab:hover {
-  color: var(--text-1);
-  background: var(--hover);
-}
-
-.dt-tab.on {
-  color: var(--text-1);
-}
-
-.dt-tab.on::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--accent);
 }
 
 .dt-tools {
@@ -261,7 +245,10 @@ onBeforeUnmount(() => {
 .dt-tool {
   display: inline-flex;
   align-items: center;
-  padding: 3px 6px;
+  justify-content: center;
+  align-self: center;
+  width: 24px;
+  height: 22px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
 }
@@ -274,6 +261,11 @@ onBeforeUnmount(() => {
 .dt-tool.on {
   background: var(--active);
   color: var(--accent);
+}
+
+.dt-tool-icon {
+  width: 13px;
+  height: 13px;
 }
 </style>
 

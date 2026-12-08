@@ -154,9 +154,10 @@ onMounted(autoGrow)
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  min-height: 26px;
   padding: 5px 12px;
-  border-top: 1px solid var(--divider);
-  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+  background: var(--bg-sidebar);
 }
 
 .prompt.busy {
@@ -167,9 +168,9 @@ onMounted(autoGrow)
   flex: none;
   color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.6;
+  line-height: 20px;
   user-select: none;
 }
 
@@ -182,21 +183,22 @@ onMounted(autoGrow)
   resize: none;
   color: var(--text-1);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 20px;
   padding: 0;
   max-height: 120px;
 }
 
 .prompt-input::placeholder {
   color: var(--text-3);
-  font-family: var(--font-ui);
+  font-family: var(--font-mono);
 }
 
 .prompt-state {
   flex: none;
   color: var(--text-3);
   font-size: 11px;
+  line-height: 20px;
   font-family: var(--font-ui);
 }
 

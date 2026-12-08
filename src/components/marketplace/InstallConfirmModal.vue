@@ -18,7 +18,7 @@ import { openFile } from '@/stores/editor'
 import { focusEditor, notify } from '@/stores/workspace'
 import { ApiError } from '@/types/api'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 export interface InstallIntent {
@@ -209,20 +209,20 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
       v-if="intent.compatibility === 'incompatible_mc' || intent.compatibility === 'incompatible_mod'"
       class="alert warn"
     >
-      <AppIcon name="warn" :size="15" />
+      <i-codicon-warning />
       <span>兼容性警告：{{ intent.compatibilityReason || '当前游戏或 Mod 版本不在声明的兼容范围内。' }}</span>
     </div>
 
     <!-- 依赖解析状态 -->
     <div v-if="planLoading" class="resolve-state">
-      <AppIcon name="refresh" :size="13" class="spin" />
+      <i-codicon-refresh class="spin" />
       正在解析依赖…
     </div>
     <div v-else-if="planFailed" class="resolve-state dim">
       当前 mod 未提供依赖解析，将按无依赖方式安装。
     </div>
     <div v-else-if="planError" class="alert warn">
-      <AppIcon name="warn" :size="15" />
+      <i-codicon-warning />
       <div>
         <span>依赖解析失败：{{ planError }}</span>
         <button class="link-btn" type="button" @click="loadPlan">重试</button>
@@ -294,7 +294,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
       <template v-if="permissionItems.length > 0">
         <ul class="perm-list">
           <li v-for="p in permissionItems" :key="p.key" class="perm-item" :class="p.risk">
-            <AppIcon name="shield" :size="14" />
+            <i-codicon-shield />
             <div>
               <div class="perm-name">{{ p.label }}</div>
               <div class="perm-desc">{{ p.summary }}</div>
@@ -306,7 +306,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
         </p>
       </template>
       <div v-else class="safe-box">
-        <AppIcon name="check" :size="14" />
+        <i-codicon-check />
         <span>此脚本{{ plan ? '与依赖均未' : '' }}声明任何高危权限（fs / net / command / java / packet）。</span>
       </div>
     </div>
@@ -320,7 +320,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
     </p>
 
     <div v-if="conflict?.reason === 'package_conflict'" class="alert danger">
-      <AppIcon name="warn" :size="15" />
+      <i-codicon-warning />
       <div class="conflict-body">
         <strong>本地已存在同身份宏（{{ conflict.existingMacroId }}）</strong>
         <p>该目录不是由当前市场包托管。因为目录名固定等于 <code>package_id</code>，只能选择覆盖安装或取消。</p>
@@ -328,7 +328,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
     </div>
 
     <div v-if="conflict?.reason === 'local_modified'" class="alert warn">
-      <AppIcon name="warn" :size="15" />
+      <i-codicon-warning />
       <div class="conflict-body">
         <strong>检测到本地文件已被修改</strong>
         <p>以下文件与上次市场安装的 SHA-256 不一致，直接更新会覆盖你的改动：</p>
@@ -348,37 +348,41 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
     <p v-if="errorText" class="error-text">{{ errorText }}</p>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="emit('close')">取消</button>
-      <button
+      <AppButton variant="ghost" @click="emit('close')">取消</AppButton>
+      <AppButton
         v-if="conflict?.reason === 'package_conflict'"
-        class="btn btn-danger"
+        variant="danger"
         :disabled="submitting"
         @click="submit({ overwrite: true })"
       >
         {{ submitting ? '覆盖安装中…' : '覆盖安装' }}
-      </button>
-      <button
+      </AppButton>
+      <AppButton
         v-else-if="conflict?.reason === 'local_modified'"
-        class="btn btn-danger"
+        variant="danger"
         :disabled="!canConfirm"
         @click="submit({ force: true })"
       >
         {{ submitting ? '更新中…' : '强制覆盖更新' }}
-      </button>
-      <button v-else class="btn btn-primary" :disabled="!canConfirm" @click="submit()">
+      </AppButton>
+      <AppButton v-else variant="primary" :disabled="!canConfirm" @click="submit()">
         {{ submitting ? (intent.isUpdate ? '更新中…' : '安装中…') : intent.isUpdate ? '确认更新' : '确认安装' }}
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .summary-box {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
   margin-bottom: 12px;
@@ -420,7 +424,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
   font-size: 12.5px;
   color: var(--text-2);
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
   margin-bottom: 12px;
@@ -428,6 +432,12 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 
 .resolve-state.dim {
   color: var(--text-3);
+}
+
+.resolve-state svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .spin {
@@ -517,7 +527,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 .new-sources {
   margin-top: 8px;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warning) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
 }
@@ -579,7 +589,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
   align-items: flex-start;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warning) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
 }
@@ -590,6 +600,8 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 }
 
 .perm-item svg {
+  width: 14px;
+  height: 14px;
   flex: none;
   margin-top: 2px;
   color: var(--warning);
@@ -616,10 +628,16 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
   color: var(--success);
   background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+
+.safe-box svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .opt-row {
@@ -639,10 +657,17 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   margin-bottom: 12px;
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+.alert svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
 }
 
 .alert.warn {
@@ -653,8 +678,6 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 
 .alert.warn > svg {
   color: var(--warning);
-  flex: none;
-  margin-top: 2px;
 }
 
 .alert.danger {
@@ -665,8 +688,6 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 
 .alert.danger > svg {
   color: var(--danger);
-  flex: none;
-  margin-top: 2px;
 }
 
 .conflict-body {

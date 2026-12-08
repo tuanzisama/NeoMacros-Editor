@@ -9,6 +9,7 @@
  * 「运行态」页签：RuntimePanel（运行注册 + 服务列表）。
  */
 import { computed, nextTick, ref, watch } from 'vue'
+import type { Component } from 'vue'
 import {
   macros,
   hasError,
@@ -41,16 +42,45 @@ import { ApiError } from '@/types/api'
 import type { MacroView } from '@/types/api'
 import { revealPath } from '@/api/endpoints'
 import { copyText } from '@/utils/clipboard'
-import AppIcon from '@/components/ui/AppIcon.vue'
-import ContextMenu from '@/components/ui/ContextMenu.vue'
-import type { MenuItem } from '@/components/ui/ContextMenu.vue'
+// 图标：右键菜单数据 / 文件类型判断用脚本导入的组件引用；树内静态图标走模板自动导入（i-codicon-*）
+import IconSettings from '~icons/codicon/settings-gear'
+import IconCheck from '~icons/codicon/check'
+import IconPlay from '~icons/codicon/play'
+import IconStop from '~icons/codicon/debug-stop'
+import IconRefresh from '~icons/codicon/refresh'
+import IconUpgrade from '~icons/codicon/arrow-circle-up'
+import IconCopy from '~icons/codicon/copy'
+import IconCut from '~icons/lucide/scissors'
+import IconPaste from '~icons/codicon/clippy'
+import IconPencil from '~icons/codicon/edit'
+import IconTrash from '~icons/codicon/trash'
+import IconFolder from '~icons/codicon/folder'
+import IconFile from '~icons/codicon/file'
+import IconFileCode from '~icons/codicon/file-code'
+import IconFilePlus from '~icons/codicon/new-file'
+import IconFolderPlus from '~icons/codicon/new-folder'
+import AppTabs from '@/components/ui/AppTabs.vue'
+import type { TabDef } from '@/components/ui/AppTabs.vue'
+import AppContextMenu from '@/components/ui/AppContextMenu.vue'
+import type { MenuItem } from '@/components/ui/AppContextMenu.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import MacroConfigDialog from './MacroConfigDialog.vue'
 import MigrationDialog from './MigrationDialog.vue'
 import RuntimePanel from './RuntimePanel.vue'
 
 /** 侧栏页签：脚本树 / 运行态 */
-const tab = ref<'scripts' | 'runtime'>('scripts')
+type SidebarTab = 'scripts' | 'runtime'
+const tab = ref<SidebarTab>('scripts')
+
+const SIDEBAR_TABS: TabDef[] = [
+  { id: 'scripts', label: '脚本' },
+  { id: 'runtime', label: '运行态' },
+]
+
+function onTabSelect(id: string): void {
+  tab.value = id as SidebarTab
+}
 
 /* ---- 需要迁移的包（D-13 入口） ---- */
 
@@ -234,12 +264,27 @@ function toggleDir(macroId: string, rel: string): void {
   else expandedIds.add(k)
 }
 
-function indentOf(depth: number): string {
-  return `${22 + depth * 14}px`
+/** 缩进：每层 16px；nameAligned 时再让出扭转钮位（文件行与上层文件夹图标对齐） */
+function indentOf(depth: number, nameAligned = false): string {
+  return `${10 + depth * 16 + (nameAligned ? 21 : 0)}px`
 }
 
-function fileIcon(name: string): string {
-  return /\.(yaml|yml|json)$/i.test(name) ? 'files' : 'file-code'
+/** 行内样式：缩进 + VS Code 式缩进参考线（1px --divider 竖线，对齐各层扭转钮中心） */
+function rowIndentStyle(depth: number, nameAligned = false): Record<string, string> {
+  const style: Record<string, string> = { paddingLeft: indentOf(depth, nameAligned) }
+  const guides: string[] = []
+  for (let i = 0; i < depth; i++) {
+    guides.push(
+      `linear-gradient(var(--divider), var(--divider)) ${18 + i * 16}px 0 / 1px 100% no-repeat`,
+    )
+  }
+  if (guides.length > 0) style.backgroundImage = guides.join(', ')
+  return style
+}
+
+/** yaml/json 等清单类文件用文件图标，其余脚本用代码文件图标 */
+function fileIcon(name: string): Component {
+  return /\.(yaml|yml|json)$/i.test(name) ? IconFile : IconFileCode
 }
 
 function filePath(m: MacroView, rel: string): string {
@@ -343,80 +388,77 @@ type MenuTarget =
   | { kind: 'dir'; macro: MacroView; rel: string }
   | { kind: 'file'; macro: MacroView; rel: string }
 
-const menu = ref<{ x: number; y: number; target: MenuTarget } | null>(null)
-
-function openMenu(e: MouseEvent, target: MenuTarget): void {
-  menu.value = { x: e.clientX, y: e.clientY, target }
-}
+/** 右键目标：AppContextMenu 为每行常驻触发器，行上的 contextmenu 事件在菜单打开前写入 */
+const menuTarget = ref<MenuTarget | null>(null)
 
 const pasteDisabled = computed(() => {
-  const t = menu.value?.target
+  const t = menuTarget.value
   if (!t || !clipboard.value) return true
   if (clipboard.value.macroId !== t.macro.id) return true // 限同一宏内
   return false
 })
 
 const menuItems = computed<MenuItem[]>(() => {
-  const t = menu.value?.target
+  const t = menuTarget.value
   if (!t) return []
   const canMove = opAvailable('move')
   const canDelete = opAvailable('delete')
   if (t.kind === 'macro') {
     const m = t.macro
     const list: MenuItem[] = [
-      { id: 'config', label: '配置', icon: 'settings' },
-      { id: 'toggle-enabled', label: m.enabled ? '停用' : '启用', icon: 'check' },
+      { id: 'config', label: '配置', icon: IconSettings },
+      { id: 'toggle-enabled', label: m.enabled ? '停用' : '启用', icon: IconCheck },
       {
         id: 'toggle-run',
         label: m.running ? '停止' : '启动',
-        icon: m.running ? 'stop' : 'play',
+        icon: m.running ? IconStop : IconPlay,
       },
-      { id: 'reload', label: '重载', icon: 'refresh' },
+      { id: 'reload', label: '重载', icon: IconRefresh },
     ]
     if (isLegacy(m)) {
-      list.push({ id: 'migrate', label: '迁移到包模型…', icon: 'upgrade' })
+      list.push({ id: 'migrate', label: '迁移到包模型…', icon: IconUpgrade })
     }
     list.push(
-      { id: 'copy-path', label: '复制路径', icon: 'copy' },
-      { id: 'copy-abs-path', label: '复制绝对路径', icon: 'copy' },
-      { id: 'reveal', label: '在本地打开', icon: 'folder' },
+      { id: 'copy-path', label: '复制路径', icon: IconCopy },
+      { id: 'copy-abs-path', label: '复制绝对路径', icon: IconCopy },
+      { id: 'reveal', label: '在本地打开', icon: IconFolder },
     )
     list.push(
-      { id: 'new-file', label: '新建文件', icon: 'file-plus', separatorBefore: true },
-      { id: 'new-dir', label: '新建文件夹', icon: 'folder-plus' },
-      { id: 'paste', label: '粘贴', icon: 'paste', disabled: pasteDisabled.value },
+      { id: 'new-file', label: '新建文件', icon: IconFilePlus, separatorBefore: true },
+      { id: 'new-dir', label: '新建文件夹', icon: IconFolderPlus },
+      { id: 'paste', label: '粘贴', icon: IconPaste, disabled: pasteDisabled.value },
     )
-    list.push({ id: 'delete', label: '删除', icon: 'trash', danger: true, separatorBefore: true })
+    list.push({ id: 'delete', label: '删除', icon: IconTrash, danger: true, separatorBefore: true })
     return list
   }
   if (t.kind === 'dir') {
     return [
-      { id: 'copy-path', label: '复制路径', icon: 'copy' },
-      { id: 'copy-abs-path', label: '复制绝对路径', icon: 'copy' },
-      { id: 'reveal', label: '在本地打开', icon: 'folder' },
-      { id: 'new-file', label: '新建文件', icon: 'file-plus', separatorBefore: true },
-      { id: 'new-dir', label: '新建文件夹', icon: 'folder-plus' },
-      { id: 'paste', label: '粘贴', icon: 'paste', disabled: pasteDisabled.value },
-      { id: 'rename', label: '重命名', icon: 'pencil', disabled: !canMove, separatorBefore: true },
-      { id: 'delete', label: '删除', icon: 'trash', danger: true, disabled: !canDelete },
+      { id: 'copy-path', label: '复制路径', icon: IconCopy },
+      { id: 'copy-abs-path', label: '复制绝对路径', icon: IconCopy },
+      { id: 'reveal', label: '在本地打开', icon: IconFolder },
+      { id: 'new-file', label: '新建文件', icon: IconFilePlus, separatorBefore: true },
+      { id: 'new-dir', label: '新建文件夹', icon: IconFolderPlus },
+      { id: 'paste', label: '粘贴', icon: IconPaste, disabled: pasteDisabled.value },
+      { id: 'rename', label: '重命名', icon: IconPencil, disabled: !canMove, separatorBefore: true },
+      { id: 'delete', label: '删除', icon: IconTrash, danger: true, disabled: !canDelete },
     ]
   }
   const manifest = isManifestFile(t.rel)
   return [
-    { id: 'open', label: '打开', icon: 'files' },
-    { id: 'copy-path', label: '复制路径', icon: 'copy' },
-    { id: 'copy-abs-path', label: '复制绝对路径', icon: 'copy' },
-    { id: 'reveal', label: '在本地打开', icon: 'folder' },
-    { id: 'copy', label: '复制', icon: 'copy', separatorBefore: true },
-    { id: 'cut', label: '剪切', icon: 'cut', disabled: manifest },
+    { id: 'open', label: '打开', icon: IconFile },
+    { id: 'copy-path', label: '复制路径', icon: IconCopy },
+    { id: 'copy-abs-path', label: '复制绝对路径', icon: IconCopy },
+    { id: 'reveal', label: '在本地打开', icon: IconFolder },
+    { id: 'copy', label: '复制', icon: IconCopy, separatorBefore: true },
+    { id: 'cut', label: '剪切', icon: IconCut, disabled: manifest },
     {
       id: 'rename',
       label: '重命名',
-      icon: 'pencil',
+      icon: IconPencil,
       disabled: manifest || !canMove,
       separatorBefore: true,
     },
-    { id: 'delete', label: '删除', icon: 'trash', danger: true, disabled: manifest || !canDelete },
+    { id: 'delete', label: '删除', icon: IconTrash, danger: true, disabled: manifest || !canDelete },
   ]
 })
 
@@ -425,10 +467,17 @@ function isManifestFile(rel: string): boolean {
   return /(?:^|\/)neomacro\.(?:ya?ml|json)$/i.test(rel)
 }
 
+/** 文件/目录行的删除走行内确认框（宏删除仍走全局 DeleteConfirm） */
+function onRowMenuSelect(id: string): void {
+  const t = menuTarget.value
+  if (id === 'delete' && t && t.kind !== 'macro') requestTreeDelete(t)
+  else void onMenuSelect(id)
+}
+
 const confirmTarget = ref<{ macro: MacroView; rel: string; isDir: boolean } | null>(null)
 
 async function onMenuSelect(id: string): Promise<void> {
-  const t = menu.value?.target
+  const t = menuTarget.value
   if (!t) return
   const m = t.macro
   await run(async () => {
@@ -503,7 +552,6 @@ async function onMenuSelect(id: string): Promise<void> {
   })
 }
 
-/** 文件/目录的删除走确认框（宏删除仍走全局 DeleteConfirm） */
 function requestTreeDelete(t: MenuTarget): void {
   if (t.kind === 'macro') {
     askDelete(t.macro)
@@ -589,35 +637,21 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 <template>
   <aside class="sidebar">
     <div class="sidebar-header">
-      <div class="tabs" role="tablist">
-        <button
-          class="tab"
-          :class="{ active: tab === 'scripts' }"
-          role="tab"
-          :aria-selected="tab === 'scripts'"
-          @click="tab = 'scripts'"
-        >
-          脚本
-        </button>
-        <button
-          class="tab"
-          :class="{ active: tab === 'runtime' }"
-          role="tab"
-          :aria-selected="tab === 'runtime'"
-          @click="tab = 'runtime'"
-        >
-          运行态
-        </button>
-      </div>
+      <AppTabs
+        class="sidebar-tabs"
+        :tabs="SIDEBAR_TABS"
+        :model-value="tab"
+        @update:model-value="onTabSelect"
+      />
       <button v-if="tab === 'scripts'" class="btn btn-primary new-btn" title="新建宏" @click="openNewMacroWizard()">
-        <AppIcon name="plus" :size="14" />
+        <i-codicon-add />
         新建宏
       </button>
     </div>
 
     <template v-if="tab === 'scripts'">
       <div class="search-wrap">
-        <AppIcon name="search" :size="14" class="search-icon" />
+        <i-codicon-search class="search-icon" />
         <input
           class="search-input"
           placeholder="过滤：名称 / 关键词 / ID"
@@ -631,7 +665,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
           title="清空"
           @click="macros.search = ''"
         >
-          <AppIcon name="close" :size="12" />
+          <i-codicon-close />
         </button>
       </div>
 
@@ -640,7 +674,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
           <!-- 需要迁移：横幅组 -->
           <template v-if="migrating.length > 0">
             <div class="group-label migrate-label">
-              <AppIcon name="warn" :size="12" />
+              <i-codicon-warning />
               需要迁移（{{ migrating.length }}）
             </div>
             <button
@@ -650,7 +684,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
               :title="rowTitle(m)"
               @click="migrationTarget = m"
             >
-              <AppIcon name="package" :size="14" class="banner-icon" />
+              <i-codicon-package class="banner-icon" />
               <span class="name">{{ m.packageId || m.name }}</span>
               <span class="banner-tag">{{ COMPAT_LABELS[m.compat] ?? '旧格式' }}</span>
               <span class="banner-go">迁移</span>
@@ -664,77 +698,77 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
             </div>
 
             <!-- 宏根文件夹（两行：目录名 / 标签行） -->
-            <div
+            <AppContextMenu
               v-else-if="row.kind === 'macro'"
-              class="folder-row macro-root"
-              :class="{
-                dimmed: !row.macro.enabled,
-                error: hasError(row.macro),
-                'drop-target': dragOverKey === rowKey(row),
-              }"
-              :title="rowTitle(row.macro)"
-              @click="clearTreeSelection(); toggleExpanded(row.macro.id)"
-              @dblclick="openEntry(row.macro)"
-              @contextmenu.prevent="openMenu($event, { kind: 'macro', macro: row.macro })"
-              @dragover="onDragOver($event, row)"
-              @dragleave="onDragLeave(row)"
-              @drop="onDrop($event, row)"
+              :items="menuItems"
+              @select="onRowMenuSelect"
             >
-              <div class="row-line">
-                <AppIcon
-                  name="chevron"
-                  :size="12"
-                  class="chevron"
-                  :class="{ open: expandedIds.has(row.macro.id) }"
-                />
-                <AppIcon
-                  name="package"
-                  :size="14"
-                  class="folder-icon"
-                  title="包"
-                />
-                <span class="name">{{ row.macro.packageId || row.macro.name }}</span>
-
-                <span class="row-actions" @click.stop>
-                  <button class="action-btn" title="新建文件" @click="startEdit(row.macro.id, '', 'new-file')">
-                    <AppIcon name="file-plus" :size="13" />
-                  </button>
-                  <button class="action-btn" title="新建文件夹" @click="startEdit(row.macro.id, '', 'new-dir')">
-                    <AppIcon name="folder-plus" :size="13" />
-                  </button>
-                </span>
-
-                <span class="badges" @click.stop>
-                  <span
-                    v-if="hasError(row.macro)"
-                    class="err-badge"
-                    title="加载/运行出错，点击查看"
-                    @click="openErrorFile(row.macro)"
-                  >
-                    <AppIcon name="warn" :size="13" />
-                  </span>
-                </span>
-              </div>
-              <div class="row-line tags-line" @click.stop>
-                <span class="chip" :class="{ off: !row.macro.enabled }">
-                  {{ row.macro.enabled ? '已启用' : '已禁用' }}
-                </span>
-                <span class="chip lc-chip" :title="`装载时机：${LIFECYCLE_LABELS[row.macro.lifecycle]}`">
-                  {{ LIFECYCLE_LABELS[row.macro.lifecycle] }}
-                </span>
-                <span
-                  v-for="k in row.macro.keywords.slice(0, 2)"
-                  :key="k"
-                  class="chip kw-chip"
-                  :title="row.macro.keywords.join(', ')"
+              <template #trigger>
+                <div
+                  class="folder-row macro-root"
+                  :class="{
+                    dimmed: !row.macro.enabled,
+                    error: hasError(row.macro),
+                    'drop-target': dragOverKey === rowKey(row),
+                  }"
+                  :title="rowTitle(row.macro)"
+                  @click="clearTreeSelection(); toggleExpanded(row.macro.id)"
+                  @dblclick="openEntry(row.macro)"
+                  @contextmenu="menuTarget = { kind: 'macro', macro: row.macro }"
+                  @dragover="onDragOver($event, row)"
+                  @dragleave="onDragLeave(row)"
+                  @drop="onDrop($event, row)"
                 >
-                  #{{ k }}
-                </span>
-              </div>
-            </div>
+                  <div class="row-line">
+                    <i-codicon-chevron-right
+                      class="chevron"
+                      :class="{ open: expandedIds.has(row.macro.id) }"
+                    />
+                    <i-codicon-package class="folder-icon" title="包" />
+                    <span class="name">{{ row.macro.packageId || row.macro.name }}</span>
+
+                    <span class="row-actions" @click.stop>
+                      <button class="action-btn" title="新建文件" @click="startEdit(row.macro.id, '', 'new-file')">
+                        <i-codicon-new-file />
+                      </button>
+                      <button class="action-btn" title="新建文件夹" @click="startEdit(row.macro.id, '', 'new-dir')">
+                        <i-codicon-new-folder />
+                      </button>
+                    </span>
+
+                    <span class="badges" @click.stop>
+                      <span
+                        v-if="hasError(row.macro)"
+                        class="err-badge"
+                        title="加载/运行出错，点击查看"
+                        @click="openErrorFile(row.macro)"
+                      >
+                        <i-codicon-warning />
+                      </span>
+                    </span>
+                  </div>
+                  <div class="row-line tags-line" @click.stop>
+                    <span class="chip" :class="{ off: !row.macro.enabled }">
+                      {{ row.macro.enabled ? '已启用' : '已禁用' }}
+                    </span>
+                    <span class="chip lc-chip" :title="`装载时机：${LIFECYCLE_LABELS[row.macro.lifecycle]}`">
+                      {{ LIFECYCLE_LABELS[row.macro.lifecycle] }}
+                    </span>
+                    <span
+                      v-for="k in row.macro.keywords.slice(0, 2)"
+                      :key="k"
+                      class="chip kw-chip"
+                      :title="row.macro.keywords.join(', ')"
+                    >
+                      #{{ k }}
+                    </span>
+                  </div>
+                </div>
+              </template>
+            </AppContextMenu>
 
             <!-- 宏根读取中 -->
-            <div v-else-if="row.kind === 'loading'" class="file-hint" style="margin-left: 26px">
+            <div v-else-if="row.kind === 'loading'" class="file-hint">
               读取中…
             </div>
 
@@ -742,7 +776,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
             <div
               v-else-if="row.kind === 'edit'"
               class="edit-row"
-              :style="{ paddingLeft: indentOf(row.depth) }"
+              :style="rowIndentStyle(row.depth, true)"
             >
               <input
                 :ref="setEditRef"
@@ -758,73 +792,81 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
             </div>
 
             <!-- 目录行 -->
-            <div
+            <AppContextMenu
               v-else-if="row.kind === 'dir'"
-              class="folder-row sub"
-              :class="{ 'drop-target': dragOverKey === rowKey(row) }"
-              :style="{ paddingLeft: indentOf(row.depth) }"
-              :title="row.node.rel"
-              draggable="true"
-              @click="toggleDir(row.macro.id, row.node.rel)"
-              @contextmenu.prevent="openMenu($event, { kind: 'dir', macro: row.macro, rel: row.node.rel })"
-              @dragstart="onDragStart($event, row.macro, row.node.rel, true)"
-              @dragend="onDragEnd"
-              @dragover="onDragOver($event, row)"
-              @dragleave="onDragLeave(row)"
-              @drop="onDrop($event, row)"
+              :items="menuItems"
+              @select="onRowMenuSelect"
             >
-              <AppIcon
-                name="chevron"
-                :size="12"
-                class="chevron"
-                :class="{ open: expandedIds.has(dirKey(row.macro.id, row.node.rel)) }"
-              />
-              <AppIcon name="folder" :size="14" class="folder-icon" />
-              <span class="name">{{ row.node.name }}</span>
-              <span class="row-actions" @click.stop>
-                <button
-                  class="action-btn"
-                  title="新建文件"
-                  @click="startEdit(row.macro.id, row.node.rel, 'new-file')"
+              <template #trigger>
+                <div
+                  class="folder-row"
+                  :class="{ 'drop-target': dragOverKey === rowKey(row) }"
+                  :style="rowIndentStyle(row.depth)"
+                  :title="row.node.rel"
+                  draggable="true"
+                  @click="toggleDir(row.macro.id, row.node.rel)"
+                  @contextmenu="menuTarget = { kind: 'dir', macro: row.macro, rel: row.node.rel }"
+                  @dragstart="onDragStart($event, row.macro, row.node.rel, true)"
+                  @dragend="onDragEnd"
+                  @dragover="onDragOver($event, row)"
+                  @dragleave="onDragLeave(row)"
+                  @drop="onDrop($event, row)"
                 >
-                  <AppIcon name="file-plus" :size="13" />
-                </button>
-                <button
-                  class="action-btn"
-                  title="新建文件夹"
-                  @click="startEdit(row.macro.id, row.node.rel, 'new-dir')"
-                >
-                  <AppIcon name="folder-plus" :size="13" />
-                </button>
-              </span>
-            </div>
+                  <i-codicon-chevron-right
+                    class="chevron"
+                    :class="{ open: expandedIds.has(dirKey(row.macro.id, row.node.rel)) }"
+                  />
+                  <i-codicon-folder class="folder-icon" />
+                  <span class="name">{{ row.node.name }}</span>
+                  <span class="row-actions" @click.stop>
+                    <button
+                      class="action-btn"
+                      title="新建文件"
+                      @click="startEdit(row.macro.id, row.node.rel, 'new-file')"
+                    >
+                      <i-codicon-new-file />
+                    </button>
+                    <button
+                      class="action-btn"
+                      title="新建文件夹"
+                      @click="startEdit(row.macro.id, row.node.rel, 'new-dir')"
+                    >
+                      <i-codicon-new-folder />
+                    </button>
+                  </span>
+                </div>
+              </template>
+            </AppContextMenu>
 
             <!-- 文件行 -->
-            <div
-              v-else
-              class="file-row"
-              :class="{
-                selected:
-                  isActiveFile(row.macro, row.node.rel) ||
-                  treeSelection === filePath(row.macro, row.node.rel),
-              }"
-              :style="{ paddingLeft: indentOf(row.depth) }"
-              :title="filePath(row.macro, row.node.rel)"
-              draggable="true"
-              @click="open(row.macro, row.node.rel)"
-              @dragstart="onDragStart($event, row.macro, row.node.rel, false)"
-              @dragend="onDragEnd"
-              @contextmenu.prevent="openMenu($event, { kind: 'file', macro: row.macro, rel: row.node.rel })"
-            >
-              <AppIcon :name="fileIcon(row.node.name)" :size="14" class="file-icon" />
-              <span class="file-name">{{ row.node.name }}</span>
-            </div>
+            <AppContextMenu v-else :items="menuItems" @select="onRowMenuSelect">
+              <template #trigger>
+                <div
+                  class="file-row"
+                  :class="{
+                    selected:
+                      isActiveFile(row.macro, row.node.rel) ||
+                      treeSelection === filePath(row.macro, row.node.rel),
+                  }"
+                  :style="rowIndentStyle(row.depth, true)"
+                  :title="filePath(row.macro, row.node.rel)"
+                  draggable="true"
+                  @click="open(row.macro, row.node.rel)"
+                  @dragstart="onDragStart($event, row.macro, row.node.rel, false)"
+                  @dragend="onDragEnd"
+                  @contextmenu="menuTarget = { kind: 'file', macro: row.macro, rel: row.node.rel }"
+                >
+                  <component :is="fileIcon(row.node.name)" class="file-icon" />
+                  <span class="file-name">{{ row.node.name }}</span>
+                </div>
+              </template>
+            </AppContextMenu>
           </template>
 
           <div v-if="showEmptyTree" class="empty-tree">
             <p>{{ macros.search ? '无匹配宏' : '暂无宏' }}</p>
             <button v-if="!macros.search" class="btn btn-primary" @click="openNewMacroWizard()">
-              <AppIcon name="plus" :size="14" />
+              <i-codicon-add />
               新建宏
             </button>
           </div>
@@ -833,7 +875,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
         <div v-else class="empty-tree">
           <p>还没有宏。</p>
           <button class="btn btn-primary" @click="openNewMacroWizard()">
-            <AppIcon name="plus" :size="14" />
+            <i-codicon-add />
             新建第一个宏
           </button>
         </div>
@@ -841,20 +883,6 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
     </template>
 
     <RuntimePanel v-else />
-
-    <ContextMenu
-      v-if="menu && tab === 'scripts'"
-      :x="menu.x"
-      :y="menu.y"
-      :items="menuItems"
-      @select="
-        (id) => {
-          if (id === 'delete' && menu && menu.target.kind !== 'macro') requestTreeDelete(menu.target)
-          else void onMenuSelect(id)
-        }
-      "
-      @close="menu = null"
-    />
 
     <MacroConfigDialog v-if="configTarget" :macro="configTarget" @close="configTarget = null" />
 
@@ -873,8 +901,8 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
         {{ confirmTarget.isDir ? '将递归删除目录内全部内容，' : '' }}<b>不可恢复</b>。
       </p>
       <template #footer>
-        <button class="btn btn-ghost" @click="confirmTarget = null">取消</button>
-        <button class="btn btn-danger" @click="confirmTreeDelete">删除</button>
+        <AppButton variant="ghost" @click="confirmTarget = null">取消</AppButton>
+        <AppButton variant="danger" @click="confirmTreeDelete">删除</AppButton>
       </template>
     </AppModal>
   </aside>
@@ -888,82 +916,95 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   display: flex;
   flex-direction: column;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--divider);
+  border-right: 1px solid var(--border);
   min-height: 0;
   min-width: 0;
 }
 
+/* ---- 顶栏：页签条（35px，激活态主调下划线）+ 新建按钮 ---- */
+
 .sidebar-header {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  padding: 8px 12px 6px;
   gap: 8px;
+  height: var(--tabsbar-h);
+  flex: none;
+  padding-right: 8px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
 }
 
-.tabs {
-  display: flex;
-  gap: 2px;
+/* 页签条占满剩余宽度；底边线由顶栏统一提供，去掉组件自带线 */
+.sidebar-tabs {
+  flex: 1;
+  min-width: 0;
 }
 
-.tab {
-  padding: 3px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--text-3);
-  border-radius: var(--radius-md);
-  transition:
-    color var(--dur) var(--ease),
-    background var(--dur) var(--ease);
-}
-
-.tab:hover {
-  color: var(--text-1);
-  background: var(--hover);
-}
-
-.tab.active {
-  color: var(--accent);
-  background: var(--active);
+.sidebar-tabs :deep(.app-tabs) {
+  border-bottom: none;
 }
 
 .new-btn {
-  padding: 3px 9px;
+  align-self: center;
+  padding: 0 10px;
   font-size: 12px;
 }
 
+.new-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- 搜索框（26px 紧凑：--bg-elevated / 1px --border-strong / 聚焦 --focus） ---- */
+
 .search-wrap {
   position: relative;
-  margin: 0 10px 8px;
+  margin: 8px 10px;
   display: flex;
   align-items: center;
+  flex: none;
 }
 
 .search-icon {
   position: absolute;
   left: 8px;
+  width: 14px;
+  height: 14px;
   color: var(--text-3);
   pointer-events: none;
 }
 
 .search-input {
   width: 100%;
-  padding: 4px 24px 4px 26px;
+  height: 26px;
+  padding: 0 26px;
   font-size: 12px;
 }
 
 .clear-search {
   position: absolute;
   right: 4px;
-  color: var(--text-3);
-  padding: 3px;
+  width: 18px;
+  height: 18px;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  border-radius: var(--radius-sm);
 }
 
 .clear-search:hover {
   color: var(--text-1);
+  background: var(--hover);
 }
+
+.clear-search svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- 树 ---- */
 
 .tree {
   flex: 1;
@@ -972,23 +1013,28 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   padding-bottom: 12px;
 }
 
-/* ---- 分组标题 ---- */
+/* ---- 分组标题（11px 加字距大写、muted） ---- */
 
 .group-label {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 8px 12px 3px;
-  font-size: 10.5px;
+  padding: 10px 12px 3px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--text-3);
+  letter-spacing: 0.6px;
+  color: var(--text-2);
   text-transform: uppercase;
   user-select: none;
 }
 
+.group-label svg {
+  width: 12px;
+  height: 12px;
+}
+
 .group-label.migrate-label {
-  color: var(--warning, #e8b339);
+  color: var(--warning);
 }
 
 /* ---- 需要迁移横幅 ---- */
@@ -997,23 +1043,25 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 2px 6px 2px 0;
-  padding: 6px 8px;
-  border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--warning, #e8b339) 40%, transparent);
-  background: color-mix(in srgb, var(--warning, #e8b339) 12%, transparent);
+  margin: 2px 10px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
   text-align: left;
   cursor: pointer;
   transition: background var(--dur) var(--ease);
 }
 
 .migrate-banner:hover {
-  background: color-mix(in srgb, var(--warning, #e8b339) 20%, transparent);
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
 }
 
 .banner-icon {
   flex: none;
-  color: var(--warning, #e8b339);
+  width: 14px;
+  height: 14px;
+  color: var(--warning);
 }
 
 .migrate-banner .name {
@@ -1030,9 +1078,9 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   flex: none;
   font-size: 10px;
   padding: 1px 6px;
-  border-radius: 999px;
-  color: var(--warning, #e8b339);
-  background: color-mix(in srgb, var(--warning, #e8b339) 18%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
 }
 
 .banner-go {
@@ -1042,16 +1090,15 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   color: var(--accent);
 }
 
-/* ---- 树行 ---- */
+/* ---- 树行（22px、通栏、方角：悬浮 = --hover，选中文件 = --selected 绿染） ---- */
 
 .folder-row,
 .file-row {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin: 1px 6px 1px 0;
-  padding: 4px 8px 4px 6px;
-  border-radius: var(--radius-md);
+  height: 22px;
+  padding-right: 8px;
   cursor: pointer;
   user-select: none;
   transition: background var(--dur) var(--ease), opacity var(--dur) var(--ease);
@@ -1070,30 +1117,29 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   opacity: 0.55;
 }
 
-.folder-row.sub {
-  padding-top: 3px;
-  padding-bottom: 3px;
-}
-
 /* 宏根行：两行结构（目录名 / 标签行） */
 .folder-row.macro-root {
+  height: auto;
   flex-direction: column;
   align-items: stretch;
   gap: 1px;
-  padding-top: 3px;
-  padding-bottom: 3px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 .folder-row.macro-root .row-line {
   display: flex;
   align-items: center;
   gap: 5px;
+  height: 20px;
   min-width: 0;
+  padding-left: 8px;
 }
 
-.tags-line {
-  padding-left: 23px;
-  gap: 4px !important;
+/* 标签行与文件名对齐（8 + 扭转钮16 + 间隙5 + 包图标16 + 间隙5） */
+.folder-row.macro-root .tags-line {
+  padding-left: 50px;
+  gap: 4px;
 }
 
 .chip {
@@ -1123,14 +1169,17 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   color: var(--text-3);
 }
 
+/* 拖拽落点：只改底色，保留行内的缩进参考线（background-image） */
 .drop-target {
-  background: var(--active) !important;
+  background-color: var(--active) !important;
   outline: 1px dashed var(--accent);
   outline-offset: -1px;
 }
 
 .chevron {
   flex: none;
+  width: 16px;
+  height: 16px;
   color: var(--text-3);
   transition: transform var(--dur) var(--ease);
 }
@@ -1141,6 +1190,8 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
 .folder-icon {
   flex: none;
+  width: 16px;
+  height: 16px;
   color: var(--accent);
 }
 
@@ -1153,7 +1204,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   white-space: nowrap;
 }
 
-/* ---- 行内按钮（新建文件/文件夹） ---- */
+/* ---- 行内按钮（新建文件/文件夹，悬浮显示） ---- */
 
 .row-actions {
   flex: none;
@@ -1168,10 +1219,13 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 }
 
 .action-btn {
-  padding: 3px;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  display: inline-flex;
   transition:
     color var(--dur) var(--ease),
     background var(--dur) var(--ease);
@@ -1179,7 +1233,12 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
 .action-btn:hover {
   color: var(--text-1);
-  background: var(--control);
+  background: var(--control-hover);
+}
+
+.action-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .badges {
@@ -1195,6 +1254,11 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
   cursor: pointer;
 }
 
+.err-badge svg {
+  width: 13px;
+  height: 13px;
+}
+
 /* ---- 文件行 ---- */
 
 .file-row.selected {
@@ -1203,13 +1267,15 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
 .file-icon {
   flex: none;
+  width: 16px;
+  height: 16px;
   color: var(--text-2);
 }
 
 .file-name {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-1);
   font-family: var(--font-mono);
   overflow: hidden;
@@ -1221,20 +1287,25 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
 .edit-row {
   display: flex;
-  margin: 1px 6px 1px 0;
-  padding: 2px 8px 2px 6px;
+  align-items: center;
+  height: 22px;
+  padding-right: 8px;
 }
 
 .edit-input {
   flex: 1;
   min-width: 0;
+  height: 20px;
   font-size: 12.5px;
   font-family: var(--font-mono);
-  padding: 2px 6px;
+  padding: 0 6px;
 }
 
 .file-hint {
-  padding: 2px 8px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 31px;
   font-size: 11px;
   color: var(--text-3);
   user-select: none;
@@ -1250,8 +1321,8 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
 .danger-line {
   color: var(--danger);
-  background: rgba(255, 92, 92, 0.08);
-  border: 1px solid rgba(255, 92, 92, 0.25);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
 }
@@ -1268,5 +1339,10 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
 
 .empty-tree p {
   margin: 0;
+}
+
+.empty-tree .btn svg {
+  width: 14px;
+  height: 14px;
 }
 </style>

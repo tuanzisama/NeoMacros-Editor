@@ -1,63 +1,69 @@
 /* NeoMacros 面板设计令牌
-   基调：VS Code 式 IDE 骨架 + NeoMacros v2 品牌令牌（neomacros-docs/10-ui-ux-spec.md §4）
-   默认深色；:root[data-theme='light'] 覆盖为浅色（index.html 内联脚本无闪启蒙） */
+   基调：高保真 VS Code（Dark Modern / Light Modern 中性灰底）+ 绿色主调
+   默认深色；:root[data-theme='light'] 覆盖为浅色（index.html 内联脚本无闪启蒙）
+   注意：Monaco 主题（src/monaco/setup.ts）的编辑器 UI 色与本表手工同步 */
 
 :root {
   color-scheme: dark;
 
-  /* 底色层级（自上而下渐深） */
-  --bg-app: #101319;          /* 主内容底 */
-  --bg-editor: #0d1016;       /* 编辑器更深一档（D5） */
-  --bg-sidebar: #0e1117;      /* 侧栏 / 面板（v2 sidebarBg） */
-  --bg-chrome: #0a0d12;       /* 标题栏 / 状态栏 / 活动栏 */
-  --bg-elevated: #161b24;     /* 卡片 / 模态 / 输入框 */
-  --bg-elevated-2: #1c2230;   /* 悬浮层 / 下拉 */
+  /* 底色层级（VS Code 式：层级靠 1px 边框区分，而非色阶渐变） */
+  --bg-app: #181818;          /* 主内容底 / 侧栏 / 活动栏 / 标题栏 */
+  --bg-editor: #1f1f1f;       /* 编辑器（比 chrome 亮一档，同 VS Code） */
+  --bg-sidebar: #181818;      /* 侧栏 / 底部面板 */
+  --bg-chrome: #181818;       /* 标题栏 / 状态栏 / 活动栏 */
+  --bg-elevated: #202020;     /* 卡片 / 模态 / 输入框 */
+  --bg-elevated-2: #282828;   /* 悬浮层 / 下拉 / 菜单 */
 
-  /* 交互态 */
-  --hover: rgba(255, 255, 255, 0.07);
-  --active: rgba(79, 157, 255, 0.16);
-  --selected: rgba(79, 157, 255, 0.24);
+  /* 交互态（绿主调） */
+  --hover: rgba(255, 255, 255, 0.065);
+  --active: rgba(148, 210, 61, 0.16);
+  --selected: rgba(148, 210, 61, 0.24);
 
   /* 线与分隔 */
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --divider: rgba(255, 255, 255, 0.06);
+  --border: #2b2b2b;
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --divider: #262626;
 
-  /* 品牌与语义色（v2 §4） */
-  --accent: #4f9dff;
-  --accent-hover: #6cadff;
-  --success: #57d98a;
-  --danger: #ff5c5c;
-  --warning: #ffbe4b;
+  /* 品牌与语义色（品牌绿 #94d23d；红仅作破坏性警示。
+     亮底色 → on-accent 用深字，白字对比不达标） */
+  --accent: #94d23d;          /* 指示 / 焦点 / 链接 */
+  --accent-strong: #94d23d;   /* 实心按钮底（配 --on-accent 深字） */
+  --accent-hover: #a5e155;
+  --success: #94d23d;
+  --danger: #f85149;
+  --warning: #d29922;
 
   /* 品牌色/语义色之上的文字 */
-  --on-accent: #08101d;
-  --on-danger: #1d0808;
+  --on-accent: #161d09;
+  --on-danger: #ffffff;
 
-  /* 文字三级（v2 textPrimary/Secondary/Muted） */
-  --text-1: #ecf1f8;
-  --text-2: #9aa7b8;
-  --text-3: #66707f;
+  /* 文字三级 */
+  --text-1: #cccccc;
+  --text-2: #9d9d9d;
+  --text-3: #6e7681;
 
   /* 控件 */
-  --control: rgba(255, 255, 255, 0.13);
-  --control-hover: rgba(255, 255, 255, 0.2);
+  --control: rgba(255, 255, 255, 0.1);
+  --control-hover: rgba(255, 255, 255, 0.16);
+
+  /* 焦点描边（VS Code 式 1px 内描边，非外发光） */
+  --focus: #94d23d;
 
   /* 滚动条 */
   --scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
 
-  /* 几何 */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  /* 几何（VS Code 式微圆角） */
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 6px;
 
-  /* 布局尺寸 */
-  --titlebar-h: 38px;
-  --activitybar-w: 46px;
+  /* 布局尺寸（VS Code 标准度量） */
+  --titlebar-h: 35px;
+  --activitybar-w: 48px;
   --sidebar-w: 280px;
-  --statusbar-h: 24px;
-  --tabsbar-h: 36px;
+  --statusbar-h: 22px;
+  --tabsbar-h: 35px;
 
   /* 字体 */
   --font-ui: system-ui, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
@@ -73,38 +79,42 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg-app: #f7f9fc;
+  --bg-app: #f8f8f8;
   --bg-editor: #ffffff;
-  --bg-sidebar: #f1f4f9;
-  --bg-chrome: #e9edf4;
+  --bg-sidebar: #f8f8f8;
+  --bg-chrome: #f8f8f8;
   --bg-elevated: #ffffff;
   --bg-elevated-2: #ffffff;
 
-  --hover: rgba(13, 22, 38, 0.06);
-  --active: rgba(47, 125, 233, 0.12);
-  --selected: rgba(47, 125, 233, 0.2);
+  --hover: rgba(0, 0, 0, 0.05);
+  --active: rgba(148, 210, 61, 0.1);
+  --selected: rgba(148, 210, 61, 0.18);
 
-  --border: rgba(13, 22, 38, 0.14);
-  --border-strong: rgba(13, 22, 38, 0.26);
-  --divider: rgba(13, 22, 38, 0.08);
+  --border: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --divider: #ececec;
 
-  /* 浅色下品牌蓝加深保证对比度，语义色同步压暗 */
-  --accent: #2f7de9;
-  --accent-hover: #1f6fd0;
-  --success: #1a9e5c;
-  --danger: #d64545;
-  --warning: #b97f14;
+  /* 浅色主题品牌绿同用 #94d23d 原色（用户拍板：不做对比度调整的加深变体）；
+     hover 仅做同色相微暗以保留交互反馈；on-accent 保持深字（白字在亮绿上不可读） */
+  --accent: #94d23d;
+  --accent-strong: #94d23d;
+  --accent-hover: #86c236;
+  --success: #94d23d;
+  --danger: #cf222e;
+  --warning: #9a6700;
 
-  --on-accent: #ffffff;
+  --on-accent: #161d09;
   --on-danger: #ffffff;
 
-  --text-1: #1c2733;
-  --text-2: #5a6a7d;
-  --text-3: #8b98a8;
+  --text-1: #3b3b3b;
+  --text-2: #616161;
+  --text-3: #8b8b8b;
 
-  --control: rgba(13, 22, 38, 0.08);
-  --control-hover: rgba(13, 22, 38, 0.15);
+  --control: rgba(0, 0, 0, 0.05);
+  --control-hover: rgba(0, 0, 0, 0.09);
 
-  --scrollbar-thumb: rgba(13, 22, 38, 0.18);
-  --scrollbar-thumb-hover: rgba(13, 22, 38, 0.32);
+  --focus: #94d23d;
+
+  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.32);
 }

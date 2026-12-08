@@ -12,7 +12,8 @@ import { account } from '@/stores/account'
 import { notify } from '@/stores/workspace'
 import type { MePackage } from '@/types/registry'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 const emit = defineEmits<{ close: [] }>()
@@ -170,16 +171,16 @@ onMounted(load)
     <template v-else>
       <div v-for="p in packages" :key="p.id" class="pkg-card">
       <div class="pkg-head">
-        <AppIcon name="package" :size="15" />
+        <i-codicon-package class="pkg-icon" />
         <strong class="mono pkg-id">{{ p.id }}</strong>
         <span v-if="p.visibility === 'private'" class="chip warn">private</span>
         <span v-if="p.deprecatedMessage" class="chip warn">已弃用</span>
         <span class="pkg-dl">{{ p.downloads ?? 0 }} 下载</span>
         <span class="spacer" />
-        <button class="btn btn-ghost sm" :disabled="busyId === p.id" @click="openDeprecate(p)">
-          <AppIcon name="warn" :size="12" />
+        <AppButton variant="ghost" class="sm" :disabled="busyId === p.id" @click="openDeprecate(p)">
+          <i-codicon-warning />
           弃用
-        </button>
+        </AppButton>
       </div>
 
       <!-- 版本表 -->
@@ -207,14 +208,15 @@ onMounted(load)
             </td>
             <td class="num mono dim">{{ v.size != null ? `${(v.size / 1024).toFixed(1)} KiB` : '—' }}</td>
             <td class="num">
-              <button
-                class="btn btn-ghost sm danger-txt"
+              <AppButton
+                variant="ghost"
+                class="sm danger-txt"
                 :disabled="busyId === p.id || v.canUnpublish === false"
                 :title="v.canUnpublish === false ? '仅发布后 72 小时内可撤回' : '撤回此版本'"
                 @click="onUnpublish(p, v.version)"
               >
                 撤回
-              </button>
+              </AppButton>
             </td>
           </tr>
         </tbody>
@@ -231,12 +233,12 @@ onMounted(load)
           <span v-if="nonLatestTags(p).length === 0" class="dim">暂无其他 tag</span>
         </div>
         <div class="tag-add">
-          <input v-model="tagDrafts[p.id].newTag" class="mono" placeholder="tag（如 next）" spellcheck="false" />
-          <input v-model="tagDrafts[p.id].newVersion" class="mono" placeholder="版本（如 1.1.0）" spellcheck="false" />
-          <button class="btn btn-ghost sm" :disabled="busyId === p.id" @click="addTag(p)">
-            <AppIcon name="plus" :size="12" />
+          <AppInput v-model="tagDrafts[p.id].newTag" class="mono grow" placeholder="tag（如 next）" />
+          <AppInput v-model="tagDrafts[p.id].newVersion" class="mono grow" placeholder="版本（如 1.1.0）" />
+          <AppButton variant="ghost" class="sm" :disabled="busyId === p.id" @click="addTag(p)">
+            <i-codicon-add />
             设置
-          </button>
+          </AppButton>
         </div>
       </div>
       </div>
@@ -250,13 +252,13 @@ onMounted(load)
       </label>
       <label class="field">
         <span>弃用消息（留空 = 取消弃用）</span>
-        <input v-model="depTarget.message" placeholder="此包已停止维护，请迁移到 …" spellcheck="false" />
+        <AppInput v-model="depTarget.message" placeholder="此包已停止维护，请迁移到 …" />
       </label>
       <template #footer>
-        <button class="btn btn-ghost" @click="depTarget.pkg = null">取消</button>
-        <button class="btn btn-primary" :disabled="busyId === depTarget.pkg.id" @click="onDeprecate">
+        <AppButton variant="ghost" @click="depTarget.pkg = null">取消</AppButton>
+        <AppButton variant="primary" :disabled="busyId === depTarget.pkg.id" @click="onDeprecate">
           {{ busyId === depTarget.pkg.id ? '提交中…' : '提交' }}
-        </button>
+        </AppButton>
       </template>
     </AppModal>
 
@@ -270,17 +272,21 @@ onMounted(load)
         <li v-for="d in dependents.list" :key="d" class="mono">{{ d }}</li>
       </ul>
       <template #footer>
-        <button class="btn btn-ghost" @click="dependents = null">知道了</button>
+        <AppButton variant="ghost" @click="dependents = null">知道了</AppButton>
       </template>
     </AppModal>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="emit('close')">关闭</button>
+      <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .page-hint {
   margin: 0 0 14px;
   font-size: 11.5px;
@@ -306,7 +312,7 @@ onMounted(load)
 
 .pkg-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   padding: 10px 12px;
   margin-bottom: 12px;
@@ -317,6 +323,13 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
+}
+
+.pkg-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+  flex: none;
 }
 
 .pkg-id {
@@ -383,15 +396,6 @@ onMounted(load)
   border-bottom: 1px solid var(--divider);
 }
 
-.btn.sm {
-  padding: 2px 7px;
-  font-size: 11px;
-}
-
-.danger-txt {
-  color: var(--danger);
-}
-
 .tags-box {
   border-top: 1px dashed var(--divider);
   padding-top: 8px;
@@ -436,7 +440,7 @@ onMounted(load)
   gap: 6px;
 }
 
-.tag-add input {
+.tag-add .grow {
   flex: 1;
   min-width: 0;
   font-size: 11.5px;
@@ -463,5 +467,22 @@ onMounted(load)
   padding-left: 18px;
   font-size: 12px;
   line-height: 1.9;
+}
+
+.danger-txt:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* AppButton 紧凑档（行内小按钮） */
+.sm {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
 }
 </style>

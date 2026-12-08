@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { workspace, toggleDevTools } from '@/stores/workspace'
 import { counts } from '@/stores/macros'
 import { editor, activeTab, cursor } from '@/stores/editor'
 import { levelCounts } from '@/stores/logs'
 import { sse } from '@/api/sse'
 import { connection } from '@/stores/connection'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import { settings, type ThemePref } from '@/stores/settings'
+import AppDropdownMenu from '@/components/ui/AppDropdownMenu.vue'
+import type { MenuItem } from '@/components/ui/AppDropdownMenu.vue'
+import IconMonitor from '~icons/lucide/monitor'
+import IconSun from '~icons/lucide/sun'
+import IconMoon from '~icons/lucide/moon'
 
 const sseLabel = computed(() => {
   if (connection.status !== 'online') return '—'
@@ -45,13 +50,29 @@ const langLabel = computed(() => {
 })
 
 const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
+
+/* ---- 主题切换（状态栏入口，与设置页共用 settings.theme） ---- */
+
+const themeIcon = computed<Component>(() =>
+  settings.theme === 'light' ? IconSun : settings.theme === 'dark' ? IconMoon : IconMonitor,
+)
+
+const themeItems = computed<MenuItem[]>(() => [
+  { id: 'auto', label: '自动（跟随系统）', icon: IconMonitor, checked: settings.theme === 'auto' },
+  { id: 'light', label: '浅色', icon: IconSun, checked: settings.theme === 'light' },
+  { id: 'dark', label: '深色', icon: IconMoon, checked: settings.theme === 'dark' },
+])
+
+function onThemeSelect(id: string): void {
+  settings.theme = id as ThemePref
+}
 </script>
 
 <template>
   <footer class="status-bar">
     <div class="left">
       <button class="devtools-btn" :class="{ open: workspace.bottomPanelOpen }" @click="toggleDevTools">
-        <AppIcon name="terminal" :size="13" />
+        <i-codicon-terminal class="dt-icon" />
         <span>DevTools</span>
         <span class="badges">
           <span class="cnt info" :class="{ zero: levelCounts.info === 0 }">{{ levelCounts.info }}</span>
@@ -81,6 +102,11 @@ const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
       </template>
       <span :class="{ live: sse.status.value === 'open' }">{{ sseLabel }}</span>
       <span v-if="editor.tabs.length > 0">{{ editor.tabs.length }} 个文件</span>
+      <AppDropdownMenu :items="themeItems" @select="onThemeSelect">
+        <button class="sb-btn" title="主题">
+          <component :is="themeIcon" class="sb-icon" />
+        </button>
+      </AppDropdownMenu>
     </div>
   </footer>
 </template>
@@ -91,18 +117,19 @@ const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px  0 0;
+  padding-right: 4px;
   background: var(--bg-chrome);
-  border-top: 1px solid var(--divider);
+  border-top: 1px solid var(--border);
   font-size: 11px;
   color: var(--text-2);
+  flex: none;
 }
 
 .left,
 .right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -110,14 +137,14 @@ const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
   align-self: stretch;
 }
 
-/* DevTools 入口：贴满状态栏高度，badge 按级别着色（0 计数置灰） */
-.devtools-btn {
+/* 状态栏条目：贴满高度，悬停反白（VS Code 式） */
+.devtools-btn,
+.sb-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   align-self: stretch;
-  padding: 0 12px;
-  border-radius: 0;
+  padding: 0 10px;
   color: var(--text-2);
   font-size: 11px;
   flex: none;
@@ -126,7 +153,8 @@ const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
     background var(--dur) var(--ease);
 }
 
-.devtools-btn:hover {
+.devtools-btn:hover,
+.sb-btn:hover {
   background: var(--hover);
   color: var(--text-1);
 }
@@ -134,6 +162,20 @@ const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
 .devtools-btn.open {
   background: var(--active);
   color: var(--text-1);
+}
+
+.dt-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.sb-btn {
+  padding: 0 8px;
+}
+
+.sb-icon {
+  width: 13px;
+  height: 13px;
 }
 
 /* 徽章组：与文字拉开一档，组内更紧 */
@@ -154,9 +196,10 @@ const feedbackClass = computed(() => workspace.feedback?.kind ?? 'info')
   text-align: center;
 }
 
+/* info 计数常态中性（绿只留给关键状态），warn/err 保留语义色 */
 .cnt.info {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--control);
+  color: var(--text-2);
 }
 
 .cnt.warn {

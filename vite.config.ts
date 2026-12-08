@@ -1,10 +1,23 @@
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
+import Icons from 'unplugin-icons/vite'
+import IconsResolver from 'unplugin-icons/resolver'
+import Components from 'unplugin-vue-components/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    // 图标自动导入：模板里直接写 <i-codicon-close /> / <i-lucide-zap />（@iconify-json 本地集合，免网络）
+    // dirs 置空：仅接管图标解析，自身组件保持显式导入，避免 ContextMenu 等同名歧义
+    Components({
+      dirs: [],
+      resolvers: [IconsResolver({ prefix: 'i', enabledCollections: ['codicon', 'lucide'] })],
+      dts: 'src/components.d.ts',
+    }),
+    Icons(),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

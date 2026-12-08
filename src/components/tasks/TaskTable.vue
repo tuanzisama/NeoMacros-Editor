@@ -14,8 +14,8 @@ import { focusEditor, notify } from '@/stores/workspace'
 import { settings } from '@/stores/settings'
 import { formatBytes } from '@/components/devtools/consoleFormat'
 import type { TaskEntry } from '@/types/api'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 import AppPopover from '@/components/ui/AppPopover.vue'
 
@@ -117,16 +117,15 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
         class="status-select"
         title="状态过滤"
       />
-      <input
+      <AppInput
         v-model="tasksStore.search"
         class="log-search"
         placeholder="过滤：名称 / 玩家 / 服务器…"
-        spellcheck="false"
       />
       <AppPopover align="end">
         <template #trigger>
           <button class="tool" title="设置展示列">
-            <AppIcon name="explorer" :size="13" />
+            <i-codicon-settings-gear class="tool-ic" />
           </button>
         </template>
         <div class="columns-grid">
@@ -140,7 +139,7 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
         </div>
       </AppPopover>
       <button class="tool" title="刷新" @click="void refreshTasks()">
-        <AppIcon name="refresh" :size="13" />
+        <i-codicon-refresh class="tool-ic" />
       </button>
     </div>
 
@@ -210,14 +209,14 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
             </td>
             <td class="cell col-actions">
               <button class="tool" title="调试（控制台只看该宏）" @click="debugTask(task)">
-                <AppIcon name="terminal" :size="13" />
+                <i-codicon-terminal class="tool-ic" />
               </button>
               <button
                 class="tool"
                 title="重启（卸载重载宏后重新拉起）"
                 @click="void restartTaskById(task.id)"
               >
-                <AppIcon name="refresh" :size="13" />
+                <i-codicon-refresh class="tool-ic" />
               </button>
               <button
                 v-if="task.status === 'running'"
@@ -225,7 +224,7 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
                 title="停止任务"
                 @click="void stopTaskById(task.id)"
               >
-                <AppIcon name="stop" :size="13" />
+                <i-codicon-debug-stop class="tool-ic" />
               </button>
             </td>
           </tr>
@@ -248,7 +247,7 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--divider);
   flex: none;
 }
@@ -256,36 +255,31 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
 .log-search {
   flex: 1;
   min-width: 0;
-  background: var(--control);
-  color: var(--text-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
   font-size: 12px;
-  padding: 3px 8px;
-  outline: none;
+}
+
+.tool-ic {
+  width: 14px;
+  height: 14px;
 }
 
 .task-toolbar .tool {
   background: transparent;
   border: none;
   color: var(--text-3);
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  flex: none;
 }
 
 .task-toolbar .tool:hover {
   color: var(--text-1);
   background: var(--hover);
-}
-
-.task-toolbar .tool.danger:hover {
-  color: var(--on-danger);
-  background: var(--danger);
 }
 
 .columns-grid {
@@ -331,7 +325,7 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
 }
 
 .task-table td {
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--divider);
   color: var(--text-1);
   white-space: nowrap;
@@ -395,6 +389,7 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
   color: var(--text-2);
 }
 
+/* 操作列：ghost 图标按钮（22px），danger 仅在悬停时染红 */
 .col-actions {
   width: 96px;
   text-align: center;
@@ -405,12 +400,12 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   background: transparent;
   border: none;
-  color: var(--text-3);
-  border-radius: var(--radius-md);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   vertical-align: middle;
 }
@@ -420,8 +415,12 @@ async function openTaskMacro(task: TaskEntry): Promise<void> {
   background: var(--hover);
 }
 
+.col-actions .tool.danger {
+  color: var(--text-2);
+}
+
 .col-actions .tool.danger:hover {
-  color: var(--on-danger);
-  background: var(--danger);
+  color: var(--danger);
+  background: var(--hover);
 }
 </style>

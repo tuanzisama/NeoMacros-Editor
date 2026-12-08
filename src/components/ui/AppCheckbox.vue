@@ -56,7 +56,8 @@ function onChange(v: unknown): void {
 }
 
 .app-checkbox:focus-visible {
-  box-shadow: 0 0 0 1px var(--accent);
+  outline: 1px solid var(--focus);
+  outline-offset: 0;
 }
 
 .app-checkbox[data-disabled] {
@@ -72,18 +73,18 @@ function onChange(v: unknown): void {
   align-items: center;
   justify-content: center;
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 
 .app-checkbox:hover .app-checkbox-box {
-  border-color: var(--border-strong, var(--border));
+  border-color: var(--accent);
 }
 
 .app-checkbox[data-state='checked'] .app-checkbox-box {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 
 .app-checkbox-ind {

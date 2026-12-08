@@ -16,7 +16,8 @@ import {
 import { usernameAvailable } from '@/api/registry'
 import { getRegistryBaseUrl } from '@/api/registry'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 
 const email = ref('')
 const password = ref('')
@@ -134,22 +135,22 @@ onBeforeUnmount(() => {
     <form class="auth-form" @submit.prevent="submit">
       <label class="field">
         <span>邮箱</span>
-        <input v-model="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" />
+        <AppInput v-model="email" type="email" autocomplete="email" placeholder="you@example.com" />
       </label>
       <label class="field">
         <span>密码</span>
-        <input v-model="password" type="password" autocomplete="current-password" placeholder="••••••••" />
+        <AppInput v-model="password" type="password" autocomplete="current-password" placeholder="••••••••" />
       </label>
 
       <template v-if="mode === 'register'">
         <label class="field">
           <span>用户名（命名空间，注册后不可改）</span>
-          <input
+          <AppInput
             v-model="username"
             class="mono"
-            spellcheck="false"
             autocomplete="username"
             placeholder="tuanzi"
+            :invalid="Boolean(usernameSyntaxError) || usernameState === 'taken'"
           />
           <span v-if="usernameSyntaxError" class="field-err">{{ usernameSyntaxError }}</span>
           <span v-else-if="usernameState === 'checking'" class="field-hint">检查可用性…</span>
@@ -158,33 +159,37 @@ onBeforeUnmount(() => {
         </label>
         <label class="field">
           <span>显示名（可选）</span>
-          <input v-model="displayName" spellcheck="false" placeholder="与用户名相同则留空" />
+          <AppInput v-model="displayName" placeholder="与用户名相同则留空" />
         </label>
       </template>
 
       <p v-if="error" class="error-text">{{ error }}</p>
 
-      <button class="btn btn-primary full" type="submit" :disabled="!canSubmit">
-        <AppIcon name="key" :size="13" />
+      <AppButton class="full" type="submit" variant="primary" :disabled="!canSubmit">
+        <i-codicon-key />
         {{ busy ? '处理中…' : mode === 'login' ? '登录' : '注册' }}
-      </button>
+      </AppButton>
     </form>
 
     <div class="divider"><span>或</span></div>
 
-    <button class="btn btn-ghost full" :disabled="busy" @click="github">
-      <AppIcon name="globe" :size="13" />
+    <AppButton variant="ghost" class="full" :disabled="busy" @click="github">
+      <i-codicon-globe />
       使用 GitHub 登录
-    </button>
+    </AppButton>
     <p class="oauth-hint">GitHub 首次登录将自动创建账号（用户名取自 GitHub handle），发布前可在账号设置中修改一次。</p>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="closeLogin">取消</button>
+      <AppButton variant="ghost" @click="closeLogin">取消</AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .reg-hint {
   margin: 0 0 10px;
   font-size: 10.5px;
@@ -197,7 +202,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--control);
   margin-bottom: 12px;
 }
@@ -212,7 +217,7 @@ onBeforeUnmount(() => {
 }
 
 .mode-tab.active {
-  background: var(--bg-elevated);
+  background: var(--bg-elevated-2);
   color: var(--text-1);
   font-weight: 600;
 }
@@ -253,9 +258,15 @@ onBeforeUnmount(() => {
   word-break: break-word;
 }
 
-.btn.full {
+.full {
   width: 100%;
   justify-content: center;
+}
+
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .divider {

@@ -41,16 +41,28 @@ select {
   font-size: inherit;
   color: var(--text-1);
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: 3px 8px;
   outline: none;
 }
 
+/* VS Code 式焦点：表单控件 1px 主调描边替换默认边框 */
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--focus);
+}
+
+/* 其余可聚焦元素（按钮/菜单项/标签页）用 1px 内描边环 */
+button:focus-visible,
+[role='tab']:focus-visible,
+[role='menuitem']:focus-visible,
+[role='option']:focus-visible,
+[role='checkbox']:focus-visible,
+[role='switch']:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 
 input::placeholder {
@@ -79,13 +91,15 @@ input::placeholder {
   background: transparent;
 }
 
-/* ---- 通用控件 ---- */
+/* ---- 通用控件（VS Code 命令按钮：26px 高、2px 圆角） ---- */
 
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 5px 12px;
+  height: 26px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   background: var(--control);
   color: var(--text-1);
@@ -103,7 +117,7 @@ input::placeholder {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-weight: 600;
 }
@@ -119,7 +133,7 @@ input::placeholder {
 }
 
 .btn-danger:hover {
-  filter: brightness(1.12);
+  filter: brightness(1.08);
 }
 
 .btn-ghost {
@@ -166,23 +180,25 @@ input::placeholder {
   flex: none;
 }
 
-/* ---- 通用模态 ---- */
+/* ---- 通用模态（reka-ui Dialog 的 Overlay/Content，见 AppModal.vue） ---- */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
   z-index: 100;
 }
 
 .modal-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 101;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
   min-width: 380px;
   max-width: 560px;
   max-height: 80vh;

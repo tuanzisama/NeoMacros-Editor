@@ -5,6 +5,7 @@ import { remove } from '@/stores/macros'
 import { workspace, notify } from '@/stores/workspace'
 import { editor, closeTab } from '@/stores/editor'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 
 const deleting = ref(false)
 const serverError = ref('')
@@ -46,10 +47,10 @@ async function doDelete(): Promise<void> {
     </p>
     <p v-if="serverError" class="error-text">{{ serverError }}</p>
     <template #footer>
-      <button class="btn btn-ghost" @click="close">取消</button>
-      <button class="btn btn-danger" :disabled="deleting" @click="doDelete">
+      <AppButton variant="ghost" @click="close">取消</AppButton>
+      <AppButton variant="danger" :disabled="deleting" @click="doDelete">
         {{ deleting ? '删除中…' : '删除' }}
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
@@ -68,8 +69,8 @@ p {
 
 .danger-line {
   color: var(--danger);
-  background: rgba(255, 92, 92, 0.08);
-  border: 1px solid rgba(255, 92, 92, 0.25);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
 }

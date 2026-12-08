@@ -4,7 +4,6 @@
  * MC 富文本组件、Class/函数等。模板自引用递归渲染嵌套节点。
  */
 import { ref, computed } from 'vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import RichSpan from './RichSpan.vue'
 import { stringifyNode } from './consoleFormat'
 import type { ConsoleNode } from '@/types/api'
@@ -69,7 +68,7 @@ const strText = computed(() =>
   <!-- 错误：红字 + 可展开调用栈 -->
   <span v-else-if="node.t === 'err'" class="n-err">
     <span v-if="expandable" class="tw" @click="toggle">
-      <AppIcon name="chevron" :size="11" :class="{ rotated: open }" />
+      <i-codicon-chevron-right class="tw-ic" :class="{ rotated: open }" />
     </span>
     <span :title="node.stack">{{ node.name }}: {{ node.msg }}</span>
     <pre v-if="open && node.stack" class="stack">{{ node.stack }}</pre>
@@ -78,7 +77,7 @@ const strText = computed(() =>
   <!-- 对象 / 数组 / 宿主对象：预览 + 可展开成员 -->
   <span v-else class="n-obj">
     <span v-if="expandable" class="tw" @click="toggle">
-      <AppIcon name="chevron" :size="11" :class="{ rotated: open }" />
+      <i-codicon-chevron-right class="tw-ic" :class="{ rotated: open }" />
     </span>
     <span :title="stringifyNode(node)">{{ preview }}</span>
     <span v-if="open && node.t === 'obj'" class="members">
@@ -157,6 +156,11 @@ const strText = computed(() =>
 
 .tw:hover {
   color: var(--text-1);
+}
+
+.tw-ic {
+  width: 13px;
+  height: 13px;
 }
 
 .rotated {

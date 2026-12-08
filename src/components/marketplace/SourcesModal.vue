@@ -15,7 +15,8 @@ import {
 import type { MarketplaceSource } from '@/types/marketplace'
 import { notify } from '@/stores/workspace'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 
@@ -197,55 +198,55 @@ async function onRefreshOne(id: string): Promise<void> {
             <div class="field-row">
               <div class="field grow">
                 <label>名称</label>
-                <input v-model="editName" spellcheck="false" />
+                <AppInput v-model="editName" />
               </div>
               <div class="field grow2">
                 <label>registry 地址</label>
-                <input v-model="editUrl" class="mono" spellcheck="false" />
+                <AppInput v-model="editUrl" class="mono" />
               </div>
             </div>
 
             <div v-if="src.supportsRemoteSearch" class="cred-row">
               <div class="field grow">
                 <label>凭据 identifier（可选，重验证用）</label>
-                <input v-model="editIdentifier" class="mono" placeholder="留空 = 保持现有 token" spellcheck="false" />
+                <AppInput v-model="editIdentifier" class="mono" placeholder="留空 = 保持现有 token" />
               </div>
               <div class="field grow">
                 <label>密码（可选）</label>
-                <input v-model="editPassword" type="password" placeholder="••••••••" />
+                <AppInput v-model="editPassword" type="password" placeholder="••••••••" />
               </div>
             </div>
 
             <div class="headers-box">
               <div class="headers-head">
                 <span class="sub-label">私有源自定义请求头（同源隔离，不回显旧密钥）</span>
-                <button class="btn btn-ghost sm" type="button" @click="addHeaderRow(editNewHeaders)">
-                  <AppIcon name="plus" :size="12" />
+                <AppButton variant="ghost" class="sm" type="button" @click="addHeaderRow(editNewHeaders)">
+                  <i-codicon-add />
                   新增 / 覆盖 Header
-                </button>
+                </AppButton>
               </div>
               <div v-if="editKeepHeaderNames.length > 0" class="existing-headers">
                 <span v-for="k in editKeepHeaderNames" :key="k" class="header-chip mono">
-                  <AppIcon name="lock" :size="10" />
+                  <i-codicon-lock />
                   {{ k }}
                   <button type="button" title="移除此请求头" @click="markRemoveExistingHeader(k)">×</button>
                 </span>
               </div>
               <div v-for="(h, i) in editNewHeaders" :key="i" class="header-draft-row">
-                <input v-model="h.key" placeholder="Header 名称（如 Authorization）" class="mono" spellcheck="false" />
-                <input v-model="h.value" type="password" placeholder="新值（如 Bearer xxx）" class="mono" spellcheck="false" />
-                <button class="btn btn-ghost sm" type="button" @click="removeHeaderRow(editNewHeaders, i)">
-                  <AppIcon name="close" :size="12" />
-                </button>
+                <AppInput v-model="h.key" placeholder="Header 名称（如 Authorization）" class="mono grow" />
+                <AppInput v-model="h.value" type="password" placeholder="新值（如 Bearer xxx）" class="mono grow" />
+                <AppButton variant="ghost" class="sm" type="button" @click="removeHeaderRow(editNewHeaders, i)">
+                  <i-codicon-close />
+                </AppButton>
               </div>
             </div>
 
             <p v-if="editError" class="error-text">{{ editError }}</p>
             <div class="edit-actions">
-              <button class="btn btn-ghost sm" type="button" @click="cancelEdit">取消</button>
-              <button class="btn btn-primary sm" type="button" :disabled="savingEdit" @click="saveEdit">
+              <AppButton variant="ghost" class="sm" type="button" @click="cancelEdit">取消</AppButton>
+              <AppButton variant="primary" class="sm" type="button" :disabled="savingEdit" @click="saveEdit">
                 {{ savingEdit ? '保存中…' : '保存' }}
-              </button>
+              </AppButton>
             </div>
           </div>
         </template>
@@ -258,14 +259,14 @@ async function onRefreshOne(id: string): Promise<void> {
                 <span class="src-name">{{ src.name }}</span>
                 <span v-if="src.builtin" class="tag official">内置官方</span>
                 <span v-if="src.registryInfo" class="tag registry" :title="`registry 实例：${src.registryInfo.name}`">
-                  <AppIcon name="shield" :size="10" />
+                  <i-codicon-shield />
                   {{ src.registryInfo.name }}
                 </span>
                 <span v-if="src.supportsRemoteSearch" class="tag">动态搜索</span>
                 <span v-if="src.registryInfo?.capabilities.privatePackages" class="tag">私有包</span>
                 <span v-if="src.registryInfo?.capabilities.distTags" class="tag">dist-tags</span>
                 <span v-if="src.headerNames.length > 0" class="tag mono" :title="`已配置请求头: ${src.headerNames.join(', ')}`">
-                  <AppIcon name="lock" :size="10" />
+                  <i-codicon-lock />
                   {{ src.headerNames.join(', ') }}
                 </span>
                 <span v-if="src.enabled && src.ok" class="dim">{{ src.scriptCount }} 个脚本</span>
@@ -275,7 +276,7 @@ async function onRefreshOne(id: string): Promise<void> {
             </div>
             <div class="src-controls">
               <button class="icon-btn" title="提高优先级" :disabled="idx === 0" @click="movePriority(idx, -1)">
-                <AppIcon name="arrow-up" :size="13" />
+                <i-codicon-arrow-up />
               </button>
               <button
                 class="icon-btn"
@@ -283,13 +284,13 @@ async function onRefreshOne(id: string): Promise<void> {
                 :disabled="idx === marketplace.sources.length - 1"
                 @click="movePriority(idx, 1)"
               >
-                <AppIcon name="arrow-down" :size="13" />
+                <i-codicon-arrow-down />
               </button>
               <button class="icon-btn" title="刷新此源" @click="onRefreshOne(src.id)">
-                <AppIcon name="refresh" :size="13" />
+                <i-codicon-refresh />
               </button>
               <button class="icon-btn" title="编辑" @click="startEdit(src)">
-                <AppIcon name="pencil" :size="13" />
+                <i-codicon-edit />
               </button>
               <button
                 class="icon-btn danger"
@@ -297,7 +298,7 @@ async function onRefreshOne(id: string): Promise<void> {
                 :disabled="src.builtin"
                 @click="onDelete(src)"
               >
-                <AppIcon name="trash" :size="13" />
+                <i-codicon-trash />
               </button>
               <ToggleSwitch
                 :model-value="src.enabled"
@@ -314,28 +315,27 @@ async function onRefreshOne(id: string): Promise<void> {
       <div class="field-row">
         <div class="field grow2">
           <label>registry 地址（实例 base URL）</label>
-          <input
+          <AppInput
             v-model="newUrl"
             class="mono"
             placeholder="https://registry.neomacros.tuanzi.ink"
-            spellcheck="false"
             @keydown.enter="onAdd"
           />
         </div>
         <div class="field grow">
           <label>显示名称（可选）</label>
-          <input v-model="newName" placeholder="自动读取实例名" spellcheck="false" @keydown.enter="onAdd" />
+          <AppInput v-model="newName" placeholder="自动读取实例名" @keydown.enter="onAdd" />
         </div>
       </div>
 
       <div class="cred-row">
         <div class="field grow">
           <label>凭据 identifier（可选，邮箱或用户名）</label>
-          <input v-model="newIdentifier" class="mono" placeholder="you@example.com" spellcheck="false" @keydown.enter="onAdd" />
+          <AppInput v-model="newIdentifier" class="mono" placeholder="you@example.com" @keydown.enter="onAdd" />
         </div>
         <div class="field grow">
           <label>密码（可选；私有包下载 token）</label>
-          <input v-model="newPassword" type="password" placeholder="仅用于换 token，不落盘" @keydown.enter="onAdd" />
+          <AppInput v-model="newPassword" type="password" placeholder="仅用于换 token，不落盘" @keydown.enter="onAdd" />
         </div>
       </div>
 
@@ -344,17 +344,17 @@ async function onRefreshOne(id: string): Promise<void> {
         <div class="headers-box">
           <div class="headers-head">
             <span class="sub-label">同源隔离；registry 源通常无需手动配置（凭据自动换 token）</span>
-            <button class="btn btn-ghost sm" type="button" @click="addHeaderRow(newHeaders)">
-              <AppIcon name="plus" :size="12" />
+            <AppButton variant="ghost" class="sm" type="button" @click="addHeaderRow(newHeaders)">
+              <i-codicon-add />
               添加 Header
-            </button>
+            </AppButton>
           </div>
           <div v-for="(h, i) in newHeaders" :key="i" class="header-draft-row">
-            <input v-model="h.key" placeholder="如 Authorization" class="mono" spellcheck="false" />
-            <input v-model="h.value" type="password" placeholder="如 Bearer your-token" class="mono" spellcheck="false" />
-            <button class="btn btn-ghost sm" type="button" @click="removeHeaderRow(newHeaders, i)">
-              <AppIcon name="close" :size="12" />
-            </button>
+            <AppInput v-model="h.key" placeholder="如 Authorization" class="mono grow" />
+            <AppInput v-model="h.value" type="password" placeholder="如 Bearer your-token" class="mono grow" />
+            <AppButton variant="ghost" class="sm" type="button" @click="removeHeaderRow(newHeaders, i)">
+              <i-codicon-close />
+            </AppButton>
           </div>
         </div>
       </details>
@@ -364,21 +364,25 @@ async function onRefreshOne(id: string): Promise<void> {
           <AppCheckbox v-model="newSkipProbe" />
           <span>跳过即时探测（允许添加暂时离线的源）</span>
         </label>
-        <button class="btn btn-primary" type="button" :disabled="!newUrl.trim() || adding" @click="onAdd">
-          <AppIcon name="plus" :size="13" />
+        <AppButton variant="primary" type="button" :disabled="!newUrl.trim() || adding" @click="onAdd">
+          <i-codicon-add />
           {{ adding ? '验证中…' : '验证并添加' }}
-        </button>
+        </AppButton>
       </div>
       <p v-if="addError" class="error-text">{{ addError }}</p>
     </div>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="emit('close')">关闭</button>
+      <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .sources-list {
   display: flex;
   flex-direction: column;
@@ -390,7 +394,7 @@ async function onRefreshOne(id: string): Promise<void> {
 
 .source-item {
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
 }
@@ -444,6 +448,12 @@ async function onRefreshOne(id: string): Promise<void> {
   font-size: 10.5px;
   background: var(--control);
   color: var(--text-2);
+}
+
+.tag svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 .tag.official {
@@ -516,6 +526,11 @@ async function onRefreshOne(id: string): Promise<void> {
   background: transparent;
 }
 
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
 .icon-btn:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text-1);
@@ -557,7 +572,7 @@ async function onRefreshOne(id: string): Promise<void> {
 .headers-box {
   margin: 8px 0 10px;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   display: flex;
@@ -594,6 +609,12 @@ async function onRefreshOne(id: string): Promise<void> {
   color: var(--text-2);
 }
 
+.header-chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
 .header-chip button {
   background: transparent;
   color: var(--text-3);
@@ -612,9 +633,22 @@ async function onRefreshOne(id: string): Promise<void> {
   align-items: center;
 }
 
-.header-draft-row input {
+.header-draft-row .app-input {
   flex: 1;
   font-size: 12px;
+}
+
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* AppButton 紧凑档（行内/表头小按钮） */
+.sm {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
 }
 
 .add-footer {
@@ -645,8 +679,8 @@ async function onRefreshOne(id: string): Promise<void> {
   gap: 8px;
 }
 
-.btn.sm {
-  padding: 4px 8px;
-  font-size: 11.5px;
+.error-text {
+  font-size: 12px;
+  color: var(--danger);
 }
 </style>

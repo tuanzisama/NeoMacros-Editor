@@ -18,7 +18,6 @@ import {
   SelectGroup,
   SelectLabel,
 } from 'reka-ui'
-import AppIcon from './AppIcon.vue'
 
 export interface SelectOption {
   value: string
@@ -77,7 +76,7 @@ const selectedLabel = computed(
   <SelectRoot v-model="inner" :disabled="disabled">
     <SelectTrigger class="app-select" :title="selectedLabel || placeholder" v-bind="$attrs">
       <SelectValue :placeholder="placeholder" />
-      <AppIcon name="chevron" :size="12" class="app-select-caret" />
+      <i-codicon-chevron-down class="app-select-caret" />
     </SelectTrigger>
     <SelectPortal>
       <SelectContent class="app-select-content" position="popper" :side-offset="4" :avoid-collisions="true">
@@ -123,7 +122,7 @@ const selectedLabel = computed(
   background: var(--control);
   color: var(--text-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 12px;
   padding: 3px 8px;
   min-height: 24px;
@@ -136,7 +135,7 @@ const selectedLabel = computed(
 }
 
 .app-select:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--focus);
   outline: none;
 }
 
@@ -146,8 +145,9 @@ const selectedLabel = computed(
 }
 
 .app-select-caret {
+  width: 12px;
+  height: 12px;
   color: var(--text-3);
-  transform: rotate(90deg);
   flex: none;
 }
 </style>

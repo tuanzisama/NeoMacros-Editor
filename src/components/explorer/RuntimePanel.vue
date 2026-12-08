@@ -15,7 +15,7 @@ import {
 import type { KeybindingView, RuntimePackage, RuntimeServiceView } from '@/types/api'
 import { macros } from '@/stores/macros'
 import { LIFECYCLE_LABELS } from '@/types/api'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppTooltip from '@/components/ui/AppTooltip.vue'
 import AppSelect, { type SelectOption } from '@/components/ui/AppSelect.vue'
 
 const pkgId = ref('')
@@ -93,9 +93,11 @@ function keybindText(b: KeybindingView): string {
   <div class="runtime-panel">
     <div class="pane-toolbar">
       <AppSelect v-model="pkgId" :options="options" class="pkg-select" />
-      <button class="tool" title="刷新" @click="void refreshAll()">
-        <AppIcon name="refresh" :size="13" />
-      </button>
+      <AppTooltip content="刷新" side="bottom">
+        <button class="tool" @click="void refreshAll()">
+          <i-codicon-refresh />
+        </button>
+      </AppTooltip>
     </div>
 
     <div class="pane-scroll">
@@ -106,7 +108,7 @@ function keybindText(b: KeybindingView): string {
       <template v-else>
         <section class="rt-card">
           <h4>
-            <AppIcon name="package" :size="13" />
+            <i-codicon-package />
             {{ pkg.id }}
             <span class="chip" :class="{ on: pkg.running }">{{ pkg.running ? '运行中' : '已停止' }}</span>
           </h4>
@@ -186,7 +188,7 @@ function keybindText(b: KeybindingView): string {
 
       <!-- 全局键位注册表 -->
       <section v-if="globalKeybinds.length > 0" class="rt-card">
-        <h4><AppIcon name="key" :size="13" /> 键位注册表（{{ globalKeybinds.length }}）</h4>
+        <h4><i-codicon-key /> 键位注册表（{{ globalKeybinds.length }}）</h4>
         <ul class="rows">
           <li v-for="b in globalKeybinds" :key="b.id" class="mono">
             <span class="dim">{{ b.packageId }}/</span>{{ b.name }}
@@ -197,7 +199,7 @@ function keybindText(b: KeybindingView): string {
 
       <!-- 运行中的服务 -->
       <section class="rt-card">
-        <h4><AppIcon name="server" :size="13" /> 运行中的服务（{{ services.length }}）</h4>
+        <h4><i-codicon-server /> 运行中的服务（{{ services.length }}）</h4>
         <div v-if="servicesError" class="hint err">{{ servicesError }}</div>
         <p v-else-if="services.length === 0" class="hint">当前没有包提供服务。</p>
         <ul v-else class="rows">
@@ -226,7 +228,7 @@ function keybindText(b: KeybindingView): string {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px 8px;
+  padding: 8px 10px;
 }
 
 .pkg-select {
@@ -234,17 +236,24 @@ function keybindText(b: KeybindingView): string {
   min-width: 0;
 }
 
+/* 工具按钮：26px 方角控件 */
 .pane-toolbar .tool {
   background: transparent;
   border: none;
   color: var(--text-3);
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  flex: none;
+}
+
+.pane-toolbar .tool svg {
+  width: 16px;
+  height: 16px;
 }
 
 .pane-toolbar .tool:hover {
@@ -262,9 +271,10 @@ function keybindText(b: KeybindingView): string {
   gap: 10px;
 }
 
+/* 信息卡：层级靠 1px 边框区分，方角无阴影 */
 .rt-card {
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
 }
@@ -277,6 +287,12 @@ function keybindText(b: KeybindingView): string {
   font-size: 12px;
   color: var(--text-1);
   flex-wrap: wrap;
+}
+
+.rt-card h4 svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .kv {

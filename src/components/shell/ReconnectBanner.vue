@@ -12,7 +12,6 @@ import {
   stopReconnectLoop,
 } from '@/stores/connection'
 import { client } from '@/api/client'
-import AppIcon from '@/components/ui/AppIcon.vue'
 
 /** 本次会话在线过且当前不在在线态才显示 */
 const visible = computed(
@@ -78,7 +77,7 @@ function backToConnect(): void {
     role="status"
   >
     <span v-if="showSpinner" class="spinner" aria-hidden="true" />
-    <AppIcon v-else name="warn" :size="15" />
+    <i-codicon-warning v-else class="b-icon" />
     <span class="text">{{ message }}</span>
     <button v-if="variant === 'unpaired'" class="banner-btn" @click="repair">
       重新配对
@@ -148,12 +147,18 @@ function backToConnect(): void {
   white-space: nowrap;
 }
 
+.b-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
 .banner-btn {
   flex: none;
   background: var(--control);
   color: var(--text-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 11px;
   padding: 3px 10px;
   cursor: pointer;

@@ -2,7 +2,7 @@
 /**
  * 市场脚本富详情页：
  * - 头部：返回列表、图标、标题/package_id/作者/来源、版本切换下拉、安装/更新/打开编辑器/卸载；
- * - 标签页：概览 README（安全 Markdown + 元数据侧卡）、代码审查（文件树 + 只读 Monaco）、
+ * - 标签页（AppTabs）：概览 README（安全 Markdown + 元数据侧卡）、代码审查（文件树 + 只读 Monaco）、
  *   依赖（直接依赖列表：范围 + 本机状态，点击经 locate 跳市场详情）、
  *   权限与安全（逐项解释 + 游戏内信任门说明）、版本历史（逐版本更新日志与单版本安装）；
  * - 卸载被 409 in_use 拦截时列出依赖本包的其他包，勾选强制后重试。
@@ -26,10 +26,16 @@ import { renderMarkdown } from '@/utils/markdown'
 import { getMonaco } from '@/monaco/setup'
 import type * as monacoNs from 'monaco-editor'
 import type { InstallIntent } from './InstallConfirmModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppTabs, { type TabDef } from '@/components/ui/AppTabs.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
+import IconFile from '~icons/codicon/file'
+import IconCode from '~icons/codicon/code'
+import IconPackage from '~icons/codicon/package'
+import IconShield from '~icons/codicon/shield'
+import IconHistory from '~icons/codicon/history'
 
 const props = defineProps<{ detail: MarketplaceScriptDetail }>()
 const emit = defineEmits<{
@@ -78,6 +84,32 @@ const versionOptions = computed(() =>
 
 /** 直接依赖列表（Phase 4 字段；缺省时隐藏「依赖」页签） */
 const dependencies = computed(() => props.detail.dependencies ?? [])
+
+/** AppTabs 页签定义（依赖页签仅在声明了依赖时出现；徽标计数 0 隐藏） */
+const detailTabs = computed<TabDef[]>(() => {
+  const tabs: TabDef[] = [
+    { id: 'readme', label: '概览', icon: IconFile },
+    { id: 'code', label: '代码审查', icon: IconCode },
+  ]
+  if (dependencies.value.length > 0 || (props.detail.dependencyCount ?? 0) > 0) {
+    tabs.push({
+      id: 'deps',
+      label: '依赖',
+      icon: IconPackage,
+      badge: dependencies.value.length > 0 ? dependencies.value.length : undefined,
+    })
+  }
+  tabs.push(
+    {
+      id: 'permissions',
+      label: '权限与安全',
+      icon: IconShield,
+      badge: permissionItems.value.length > 0 ? permissionItems.value.length : undefined,
+    },
+    { id: 'versions', label: '版本历史', icon: IconHistory, badge: props.detail.versions.length },
+  )
+  return tabs
+})
 
 const renderedReadme = computed(() => {
   const md = props.detail.readme?.trim()
@@ -304,10 +336,10 @@ function fmtBytes(n: number): string {
   <div class="detail-root">
     <!-- 顶部面包屑 -->
     <div class="breadcrumb">
-      <button class="btn btn-ghost back-btn" @click="emit('back')">
-        <AppIcon name="arrow-left" :size="14" />
+      <AppButton variant="ghost" class="back-btn" @click="emit('back')">
+        <i-codicon-arrow-left />
         返回脚本列表
-      </button>
+      </AppButton>
       <span class="crumb-sep">/</span>
       <span class="crumb-src">{{ detail.sourceName }}</span>
       <span class="crumb-sep">/</span>
@@ -318,7 +350,7 @@ function fmtBytes(n: number): string {
     <header class="detail-header">
       <div class="icon-lg">
         <img v-if="detail.icon" :src="detail.icon" alt="" class="icon-img" />
-        <AppIcon v-else name="package" :size="28" />
+        <i-codicon-package v-else />
       </div>
 
       <div class="head-info">
@@ -341,7 +373,8 @@ function fmtBytes(n: number): string {
             依赖 {{ detail.dependencyCount }}
           </span>
           <span class="chip" :class="{ official: detail.sourceBuiltin }">
-            <AppIcon :name="detail.sourceBuiltin ? 'shield' : 'globe'" :size="11" />
+            <i-codicon-shield v-if="detail.sourceBuiltin" />
+            <i-codicon-globe v-else />
             {{ detail.sourceName }}
           </span>
         </div>
@@ -359,7 +392,7 @@ function fmtBytes(n: number): string {
             rel="noopener noreferrer"
             class="ext-link"
           >
-            <AppIcon name="external-link" :size="12" /> 主页
+            <i-codicon-link-external /> 主页
           </a>
           <a
             v-if="detail.supportURL"
@@ -368,7 +401,7 @@ function fmtBytes(n: number): string {
             rel="noopener noreferrer"
             class="ext-link"
           >
-            <AppIcon name="external-link" :size="12" /> 反馈问题
+            <i-codicon-link-external /> 反馈问题
           </a>
         </div>
       </div>
@@ -377,40 +410,38 @@ function fmtBytes(n: number): string {
         <div class="ver-select">
           <AppSelect v-model="selectedVersion" :options="versionOptions" />
         </div>
-        <button
-          class="btn btn-primary"
-          :disabled="busy"
-          @click="triggerInstall()"
-        >
-          <AppIcon :name="detail.updateAvailable ? 'upgrade' : 'download'" :size="14" />
+        <AppButton variant="primary" :disabled="busy" @click="triggerInstall()">
+          <i-codicon-arrow-circle-up v-if="detail.updateAvailable" />
+          <i-codicon-cloud-download v-else />
           {{ primaryActionText }}
-        </button>
-        <button v-if="detail.installed" class="btn btn-ghost" @click="openInEditor">
-          <AppIcon name="code" :size="14" />
+        </AppButton>
+        <AppButton v-if="detail.installed" variant="ghost" @click="openInEditor">
+          <i-codicon-code />
           在编辑器中打开
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="detail.installed"
-          class="btn btn-ghost danger-txt"
+          variant="ghost"
+          class="danger-txt"
           :disabled="busy"
           @click="openUninstallConfirm"
         >
-          <AppIcon name="trash" :size="14" />
+          <i-codicon-trash />
           卸载
-        </button>
+        </AppButton>
       </div>
     </header>
 
     <!-- 弃用横幅（registry 语义 §8.3） -->
     <div v-if="packageDeprecated" class="notice danger-banner">
-      <AppIcon name="warn" :size="14" />
+      <i-codicon-warning />
       <span>
         <strong>此包已被作者弃用</strong>
         {{ packageDeprecated }}
       </span>
     </div>
     <div v-else-if="currentDeprecated" class="notice danger-banner">
-      <AppIcon name="warn" :size="14" />
+      <i-codicon-warning />
       <span>
         <strong>v{{ selectedVersion }} 已弃用：</strong>{{ currentDeprecated }}
       </span>
@@ -421,44 +452,24 @@ function fmtBytes(n: number): string {
       v-if="currentVersion && (currentVersion.compatibility === 'incompatible_mc' || currentVersion.compatibility === 'incompatible_mod')"
       class="notice warn"
     >
-      <AppIcon name="warn" :size="14" />
+      <i-codicon-warning />
       <span>{{ currentVersion.compatibilityReason }}</span>
     </div>
     <div v-if="detail.locallyModified" class="notice warn">
-      <AppIcon name="warn" :size="14" />
+      <i-codicon-warning />
       <span>本地已修改文件：{{ detail.modifiedFiles.join(', ') }}（更新时会弹出二次确认）</span>
     </div>
 
-    <!-- 标签页导航 -->
-    <nav class="tab-bar">
-      <button class="tab-btn" :class="{ active: activeTab === 'readme' }" @click="activeTab = 'readme'">
-        <AppIcon name="files" :size="14" /> 概览
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'code' }" @click="activeTab = 'code'">
-        <AppIcon name="code" :size="14" /> 代码审查
-      </button>
-      <button
-        v-if="dependencies.length > 0 || (detail.dependencyCount ?? 0) > 0"
-        class="tab-btn"
-        :class="{ active: activeTab === 'deps' }"
-        @click="activeTab = 'deps'"
-      >
-        <AppIcon name="package" :size="14" /> 依赖
-        <span v-if="dependencies.length > 0" class="tab-count">{{ dependencies.length }}</span>
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'permissions' }" @click="activeTab = 'permissions'">
-        <AppIcon name="shield" :size="14" /> 权限与安全
-        <span v-if="permissionItems.length > 0" class="tab-count warn">{{ permissionItems.length }}</span>
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'versions' }" @click="activeTab = 'versions'">
-        <AppIcon name="history" :size="14" /> 版本历史
-        <span class="tab-count">{{ detail.versions.length }}</span>
-      </button>
-    </nav>
+    <!-- 标签页导航（AppTabs，激活下划线） -->
+    <AppTabs
+      :tabs="detailTabs"
+      :model-value="activeTab"
+      @update:model-value="(id: string) => (activeTab = id as DetailTab)"
+    />
 
     <!-- Tab 1: 概览 -->
     <div v-if="activeTab === 'readme'" class="tab-pane readme-layout">
-      <article class="markdown-body" v-html="renderedReadme" />
+      <article class="md-body" v-html="renderedReadme" />
       <aside class="meta-card">
         <h3>包信息</h3>
         <dl class="meta-dl">
@@ -488,10 +499,10 @@ function fmtBytes(n: number): string {
       <div class="code-toolbar">
         <span class="mono">{{ detail.id }} · v{{ selectedVersion }}</span>
         <span v-if="marketplace.preview?.verified" class="verify-badge ok">
-          <AppIcon name="check" :size="12" /> SHA-256 已校验
+          <i-codicon-check /> SHA-256 已校验
         </span>
         <span v-else-if="marketplace.preview" class="verify-badge warn">
-          <AppIcon name="warn" :size="12" /> 源未提供校验和
+          <i-codicon-warning /> 源未提供校验和
         </span>
         <span class="hint">只读预览来自内存解包，安装前不会向本地 macros 目录写入任何文件。</span>
       </div>
@@ -507,7 +518,8 @@ function fmtBytes(n: number): string {
             :class="{ active: activePreviewFile?.path === f.path }"
             @click="selectedPreviewPath = f.path"
           >
-            <AppIcon :name="f.path.endsWith('.yml') || f.path.endsWith('.json') ? 'files' : 'file-code'" :size="13" />
+            <i-codicon-file v-if="f.path.endsWith('.yml') || f.path.endsWith('.json')" />
+            <i-codicon-file-code v-else />
             <span class="file-name mono">{{ f.path }}</span>
             <span class="file-size">{{ fmtBytes(f.size) }}</span>
           </li>
@@ -529,7 +541,7 @@ function fmtBytes(n: number): string {
     <!-- Tab 3: 依赖 -->
     <div v-else-if="activeTab === 'deps'" class="tab-pane deps-pane">
       <div v-if="dependencies.length === 0" class="safe-banner">
-        <AppIcon name="check" :size="18" />
+        <i-codicon-check />
         <div>
           <strong>此脚本没有声明依赖</strong>
           <p>独立包，安装后即可直接使用。</p>
@@ -544,7 +556,7 @@ function fmtBytes(n: number): string {
           :disabled="locatingId === d.packageId"
           @click="void jumpToDependency(d.packageId)"
         >
-          <AppIcon name="package" :size="14" class="dep-icon" />
+          <i-codicon-package class="dep-icon" />
           <span class="dep-id mono">{{ d.packageId }}</span>
           <span class="dep-range mono">{{ d.range }}</span>
           <span class="spacer" />
@@ -552,8 +564,8 @@ function fmtBytes(n: number): string {
           <span v-else-if="d.installed === false || d.satisfied === false" class="chip warn">未满足</span>
           <span v-else-if="d.installedVersion" class="chip safe">本机 v{{ d.installedVersion }}</span>
           <span v-else class="chip">未安装</span>
-          <AppIcon v-if="locatingId === d.packageId" name="refresh" :size="13" class="dep-locating" />
-          <AppIcon v-else name="arrow-left" :size="13" class="dep-go" />
+          <i-codicon-refresh v-if="locatingId === d.packageId" class="dep-locating" />
+          <i-codicon-arrow-left v-else class="dep-go" />
         </button>
       </template>
     </div>
@@ -561,7 +573,7 @@ function fmtBytes(n: number): string {
     <!-- Tab 3: 权限与安全 -->
     <div v-else-if="activeTab === 'permissions'" class="tab-pane perm-pane">
       <div v-if="permissionItems.length === 0" class="safe-banner">
-        <AppIcon name="shield" :size="18" />
+        <i-codicon-shield />
         <div>
           <strong>此脚本未声明高危权限</strong>
           <p>仅可使用 NeoMacros 基础安全 API（聊天、HUD、事件、只读世界/玩家状态、私有 KV 存储与定时器）。</p>
@@ -570,7 +582,7 @@ function fmtBytes(n: number): string {
       <div v-else class="perm-cards">
         <div v-for="p in permissionItems" :key="p.key" class="perm-card" :class="p.risk">
           <div class="perm-card-head">
-            <AppIcon name="lock" :size="15" />
+            <i-codicon-lock />
             <strong>{{ p.label }}</strong>
             <span class="risk-pill">{{ p.risk === 'high' ? '高风险' : '中风险' }}</span>
           </div>
@@ -619,14 +631,15 @@ function fmtBytes(n: number): string {
           </span>
           <span class="ver-date">{{ v.releasedAt ? v.releasedAt.slice(0, 10) : '' }}</span>
           <span class="spacer" />
-          <button
-            class="btn btn-ghost sm"
+          <AppButton
+            variant="ghost"
+            class="sm"
             :disabled="busy || isTargetVersionInstalled && v.version === selectedVersion"
             @click="triggerInstall(v)"
           >
-            <AppIcon name="download" :size="12" />
+            <i-codicon-cloud-download />
             安装此版本
-          </button>
+          </AppButton>
         </div>
         <p v-if="v.deprecated" class="ver-deprecated">{{ v.deprecated }}</p>
         <p class="ver-log">{{ v.changelog || '无更新日志' }}</p>
@@ -645,7 +658,7 @@ function fmtBytes(n: number): string {
       </p>
       <div v-if="inUseDependents.length > 0" class="inuse-box">
         <div class="inuse-title">
-          <AppIcon name="warn" :size="14" />
+          <i-codicon-warning />
           以下 {{ inUseDependents.length }} 个已安装脚本依赖本包，卸载后它们可能无法运行：
         </div>
         <ul>
@@ -657,20 +670,24 @@ function fmtBytes(n: number): string {
         </label>
       </div>
       <template #footer>
-        <button class="btn btn-ghost" @click="confirmUninstall = false">取消</button>
-        <button
-          class="btn btn-danger"
+        <AppButton variant="ghost" @click="confirmUninstall = false">取消</AppButton>
+        <AppButton
+          variant="danger"
           :disabled="uninstalling || (inUseDependents.length > 0 && !uninstallForce)"
           @click="doUninstall(inUseDependents.length > 0)"
         >
           {{ uninstalling ? '卸载中…' : inUseDependents.length > 0 ? '强制卸载' : '确认卸载' }}
-        </button>
+        </AppButton>
       </template>
     </AppModal>
   </div>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .detail-root {
   display: flex;
   flex-direction: column;
@@ -690,20 +707,27 @@ function fmtBytes(n: number): string {
 }
 
 .back-btn {
-  padding: 4px 8px;
+  height: 24px;
+  padding: 0 8px;
   font-size: 12.5px;
+}
+
+.back-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .crumb-id {
   color: var(--text-2);
 }
 
+/* 详情头卡：扁平矩形，2px 圆角 */
 .detail-header {
   display: flex;
   align-items: flex-start;
   gap: 16px;
   padding: 16px 18px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   flex-wrap: wrap;
@@ -712,14 +736,20 @@ function fmtBytes(n: number): string {
 .icon-lg {
   width: 54px;
   height: 54px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--control);
-  color: var(--accent);
+  color: var(--text-2);
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
   overflow: hidden;
+}
+
+/* 头部大图标：占位 glyph 保持既有视觉锚点（矢量缩放清晰） */
+.icon-lg svg {
+  width: 28px;
+  height: 28px;
 }
 
 .icon-img {
@@ -742,8 +772,8 @@ function fmtBytes(n: number): string {
 
 .head-title-row h1 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .head-summary {
@@ -769,6 +799,11 @@ function fmtBytes(n: number): string {
   text-decoration: none;
 }
 
+.ext-link svg {
+  width: 13px;
+  height: 13px;
+}
+
 .ext-link:hover {
   text-decoration: underline;
 }
@@ -784,7 +819,7 @@ function fmtBytes(n: number): string {
   width: 140px;
 }
 
-.danger-txt:hover {
+.danger-txt:hover:not(:disabled) {
   color: var(--danger);
 }
 
@@ -793,8 +828,14 @@ function fmtBytes(n: number): string {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
+}
+
+.notice svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .notice.warn {
@@ -805,7 +846,6 @@ function fmtBytes(n: number): string {
 
 .notice.warn svg {
   color: var(--warning);
-  flex: none;
 }
 
 .notice.danger-banner {
@@ -816,11 +856,27 @@ function fmtBytes(n: number): string {
 
 .notice.danger-banner svg {
   color: var(--danger);
-  flex: none;
 }
 
 .notice.danger-banner strong {
   margin-right: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: var(--radius-sm);
+  background: var(--control);
+  color: var(--text-2);
+}
+
+.chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 .chip.private {
@@ -840,7 +896,7 @@ function fmtBytes(n: number): string {
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   font-size: 11.5px;
@@ -869,47 +925,6 @@ function fmtBytes(n: number): string {
   color: var(--text-2);
 }
 
-.tab-bar {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  font-size: 13px;
-  color: var(--text-2);
-  background: transparent;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.tab-btn:hover {
-  color: var(--text-1);
-}
-
-.tab-btn.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
-
-.tab-count {
-  padding: 1px 5px;
-  border-radius: 8px;
-  font-size: 11px;
-  background: var(--control);
-  color: var(--text-2);
-}
-
-.tab-count.warn {
-  background: color-mix(in srgb, var(--warning) 20%, transparent);
-  color: var(--warning);
-}
-
 .tab-pane {
   flex: 1;
   min-height: 0;
@@ -928,9 +943,10 @@ function fmtBytes(n: number): string {
   }
 }
 
-.markdown-body {
-  padding: 16px 20px;
-  border-radius: var(--radius-lg);
+/* README 容器（marked + dompurify 渲染产物）：VS Code 式文档排版 */
+.md-body {
+  padding: 18px 20px;
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   font-size: 13.5px;
@@ -939,45 +955,121 @@ function fmtBytes(n: number): string {
   overflow-wrap: break-word;
 }
 
-.markdown-body :deep(h1),
-.markdown-body :deep(h2),
-.markdown-body :deep(h3) {
-  margin-top: 1em;
-  margin-bottom: 0.5em;
+.md-body :deep(h1),
+.md-body :deep(h2),
+.md-body :deep(h3),
+.md-body :deep(h4) {
+  margin: 1.2em 0 0.5em;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.md-body :deep(h1) {
+  font-size: 20px;
+  margin-top: 0.2em;
+}
+
+.md-body :deep(h2) {
+  font-size: 16px;
+}
+
+.md-body :deep(h3) {
+  font-size: 14px;
+}
+
+.md-body :deep(h4) {
+  font-size: 13.5px;
+}
+
+.md-body :deep(h1),
+.md-body :deep(h2) {
   border-bottom: 1px solid var(--divider);
   padding-bottom: 4px;
 }
 
-.markdown-body :deep(pre) {
+.md-body :deep(p) {
+  margin: 0.6em 0;
+}
+
+.md-body :deep(ul),
+.md-body :deep(ol) {
+  margin: 0.6em 0;
+  padding-left: 20px;
+}
+
+.md-body :deep(li) {
+  margin: 2px 0;
+}
+
+.md-body :deep(blockquote) {
+  margin: 0.6em 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.md-body :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--divider);
+  margin: 1em 0;
+}
+
+.md-body :deep(img) {
+  max-width: 100%;
+}
+
+.md-body :deep(table) {
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  font-size: 12.5px;
+}
+
+.md-body :deep(th),
+.md-body :deep(td) {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.md-body :deep(th) {
+  background: var(--bg-elevated-2);
+}
+
+.md-body :deep(pre) {
   padding: 12px;
-  border-radius: var(--radius-md);
-  background: var(--bg-editor);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 12.5px;
+  line-height: 1.6;
 }
 
-.markdown-body :deep(code) {
+.md-body :deep(code) {
   font-family: var(--font-mono);
   background: var(--control);
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   font-size: 0.92em;
 }
 
-.markdown-body :deep(pre code) {
+.md-body :deep(pre code) {
   background: transparent;
   padding: 0;
 }
 
-.markdown-body :deep(a) {
+.md-body :deep(a) {
   color: var(--accent);
+}
+
+.md-body :deep(a:hover) {
+  text-decoration: underline;
 }
 
 .meta-card {
   padding: 14px 16px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
 }
@@ -1044,6 +1136,11 @@ function fmtBytes(n: number): string {
   font-size: 11.5px;
 }
 
+.verify-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
 .verify-badge.ok {
   color: var(--success);
   background: color-mix(in srgb, var(--success) 14%, transparent);
@@ -1057,7 +1154,7 @@ function fmtBytes(n: number): string {
 .code-split {
   display: flex;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   overflow: hidden;
   height: 460px;
   background: var(--bg-editor);
@@ -1081,11 +1178,17 @@ function fmtBytes(n: number): string {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 12px;
   color: var(--text-2);
+}
+
+.file-item svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .file-item:hover {
@@ -1160,7 +1263,7 @@ function fmtBytes(n: number): string {
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   text-align: left;
@@ -1172,9 +1275,14 @@ function fmtBytes(n: number): string {
   background: var(--bg-elevated-2);
 }
 
-.dep-icon {
-  color: var(--accent);
+.dep-row svg {
   flex: none;
+}
+
+.dep-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
 }
 
 .dep-id {
@@ -1188,13 +1296,15 @@ function fmtBytes(n: number): string {
 }
 
 .dep-go {
+  width: 13px;
+  height: 13px;
   color: var(--text-3);
-  flex: none;
 }
 
 .dep-locating {
+  width: 13px;
+  height: 13px;
   color: var(--accent);
-  flex: none;
   animation: dep-spin 1s linear infinite;
 }
 
@@ -1206,7 +1316,7 @@ function fmtBytes(n: number): string {
 .inuse-box {
   margin-top: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warning) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
   font-size: 12.5px;
@@ -1218,6 +1328,12 @@ function fmtBytes(n: number): string {
   gap: 6px;
   color: var(--warning);
   font-weight: 600;
+}
+
+.inuse-title svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .inuse-box ul {
@@ -1242,13 +1358,15 @@ function fmtBytes(n: number): string {
   align-items: flex-start;
   gap: 10px;
   padding: 14px 16px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--success) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
   color: var(--text-1);
 }
 
 .safe-banner svg {
+  width: 16px;
+  height: 16px;
   color: var(--success);
   flex: none;
   margin-top: 2px;
@@ -1268,7 +1386,7 @@ function fmtBytes(n: number): string {
 
 .perm-card {
   padding: 12px 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
 }
@@ -1285,6 +1403,8 @@ function fmtBytes(n: number): string {
 }
 
 .perm-card-head svg {
+  width: 14px;
+  height: 14px;
   color: var(--warning);
 }
 
@@ -1313,7 +1433,7 @@ function fmtBytes(n: number): string {
 
 .trust-box {
   padding: 14px 16px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   font-size: 12.5px;
@@ -1342,7 +1462,7 @@ function fmtBytes(n: number): string {
 
 .ver-card {
   padding: 12px 16px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
 }
@@ -1383,17 +1503,6 @@ function fmtBytes(n: number): string {
   color: var(--text-3);
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  font-size: 11px;
-  border-radius: var(--radius-sm);
-  background: var(--control);
-  color: var(--text-2);
-}
-
 .chip.official {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -1413,8 +1522,16 @@ function fmtBytes(n: number): string {
   flex: 1;
 }
 
-.btn.sm {
-  padding: 4px 9px;
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* AppButton 紧凑档（版本行内安装） */
+.sm {
+  height: 22px;
+  padding: 0 8px;
   font-size: 12px;
 }
 </style>

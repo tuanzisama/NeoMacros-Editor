@@ -12,8 +12,9 @@ import { fetchRegistryInfo, registryConfig } from '@/api/registry'
 import { listDevices, revokeDevice } from '@/api/endpoints'
 import type { DeviceRecord } from '@/types/api'
 import type { RegistryInfo } from '@/types/registry'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
+import AppInput from '@/components/ui/AppInput.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 const hostInput = ref(connection.host)
@@ -99,6 +100,11 @@ const regUrlInput = ref(registryConfig.baseUrl)
 const regProbing = ref(false)
 const regProbeInfo = ref<RegistryInfo | null>(null)
 const regProbeError = ref('')
+/** 地址与当前 registry 配置一致（保存按钮禁用态）；放 script 规避模板表达式类型误报 */
+const regUrlUnchanged = computed(() => regUrlInput.value.trim() === registryConfig.baseUrl)
+/** 关于区 API 文档链接与在线态；放 script 规避模板表达式类型误报 */
+const apiDocsHref = computed(() => `http://${connection.host}/api-docs/openapi.json`)
+const apiDocsOnline = computed(() => connection.status === 'online')
 
 async function probeRegistry(): Promise<void> {
   const candidate = regUrlInput.value.trim()
@@ -148,207 +154,246 @@ function fmtUptime(ms: number): string {
   <div class="settings-view">
     <header class="view-header">
       <h1>设置</h1>
-      <button class="btn btn-ghost" @click="backToExplorer">
-        <AppIcon name="close" :size="13" />
+      <AppButton variant="ghost" @click="backToExplorer">
+        <i-codicon-close class="btn-ic" />
         关闭
-      </button>
+      </AppButton>
     </header>
 
     <div class="sections">
       <!-- 连接 -->
-      <section class="card">
-        <h2>连接</h2>
-        <div class="row">
-          <input v-model="hostInput" class="grow mono" placeholder="127.0.0.1:9454" spellcheck="false" @keydown.enter="doConnect" />
-          <button class="btn btn-primary" :disabled="connecting || !hostInput.trim()" @click="doConnect">
-            {{ connecting ? '连接中…' : '重新连接' }}
-          </button>
-        </div>
-        <p class="hint">修改地址会重新走 meta 首探；本机设备凭据按地址隔离存于 IndexedDB。</p>
-
-        <div class="sub">
-          <h3>本机设备</h3>
-          <template v-if="connection.device">
-            <div class="device-row">
-              <AppIcon name="link" :size="14" />
-              <span class="grow">{{ connection.device.label }}</span>
-              <span class="mono dim">{{ connection.device.clientId }} · {{ connection.device.algo }}</span>
-              <button class="btn btn-ghost" @click="forget">解除配对</button>
-            </div>
-          </template>
-          <p v-else class="hint">未配对。回到连接页完成配对。</p>
-        </div>
-
-        <div class="sub">
-          <div class="sub-head">
-            <h3>服务端受信设备</h3>
-            <button v-if="connection.status === 'online'" class="btn btn-ghost" @click="loadDevices">
-              <AppIcon name="refresh" :size="13" />
-              刷新
-            </button>
+      <h2 class="section-caption">连接</h2>
+      <section class="set-group">
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">服务地址</div>
+            <div class="set-desc">修改地址会重新走 meta 首探；本机设备凭据按地址隔离存于 IndexedDB。</div>
           </div>
-          <p v-if="connection.status !== 'online'" class="hint">未连接。</p>
-          <p v-else-if="devicesError" class="hint">
-            无法读取（{{ devicesError }}）。设备管理端点属 mod 侧 W2 里程碑，落地后此处可用。
-          </p>
-          <template v-else-if="devices">
-            <div v-for="d in devices" :key="d.id" class="device-row">
-              <AppIcon name="key" :size="14" />
-              <span class="grow">{{ d.label }}</span>
-              <span class="mono dim">{{ d.id }} · {{ d.algo }}</span>
-              <button class="btn btn-ghost" title="吊销" @click="revoke(d.id)">
-                <AppIcon name="trash" :size="13" />
-              </button>
-            </div>
-            <p v-if="devices && devices.length === 0" class="hint">没有受信设备。</p>
-          </template>
+          <div class="set-control">
+            <AppInput v-model="hostInput" class="addr mono" placeholder="127.0.0.1:9454" @keydown.enter="doConnect" />
+            <AppButton variant="primary" :disabled="connecting || !hostInput.trim()" @click="doConnect">
+              {{ connecting ? '连接中…' : '重新连接' }}
+            </AppButton>
+          </div>
         </div>
 
-        <div v-if="connection.meta" class="sub">
-          <h3>服务信息</h3>
-          <div class="kv">
-            <span>mod 版本</span><span class="mono">{{ connection.meta.modVersion }}</span>
-            <span>游戏版本</span><span class="mono">{{ connection.meta.gameVersion }}</span>
-            <span v-if="connection.meta.channel">渠道</span>
-            <span v-if="connection.meta.channel" class="mono">{{ connection.meta.channel }}</span>
-            <span>API</span><span class="mono">v{{ connection.meta.api.join(' · v') }}</span>
-            <template v-if="macros.server">
-              <span>监听</span><span class="mono">{{ macros.server.listen }} :{{ macros.server.port }}</span>
-              <span>运行时长</span><span class="mono">{{ fmtUptime(macros.server.uptimeMs) }}</span>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">本机设备</div>
+            <div v-if="connection.device" class="device-line">
+              <i-codicon-link class="row-ic" />
+              <span>{{ connection.device.label }}</span>
+              <span class="mono dim">{{ connection.device.clientId }} · {{ connection.device.algo }}</span>
+            </div>
+            <div v-else class="set-desc">未配对。回到连接页完成配对。</div>
+          </div>
+          <AppButton v-if="connection.device" variant="ghost" @click="forget">解除配对</AppButton>
+        </div>
+
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">服务端受信设备</div>
+            <p v-if="connection.status !== 'online'" class="set-desc">未连接。</p>
+            <p v-else-if="devicesError" class="set-desc">
+              无法读取（{{ devicesError }}）。设备管理端点属 mod 侧 W2 里程碑，落地后此处可用。
+            </p>
+            <template v-else-if="devices">
+              <div v-for="d in devices" :key="d.id" class="device-line">
+                <i-codicon-key class="row-ic" />
+                <span>{{ d.label }}</span>
+                <span class="mono dim">{{ d.id }} · {{ d.algo }}</span>
+                <AppButton variant="ghost" title="吊销" @click="revoke(d.id)">
+                  <i-codicon-trash class="btn-ic" />
+                </AppButton>
+              </div>
+              <p v-if="devices.length === 0" class="set-desc">没有受信设备。</p>
             </template>
+          </div>
+          <AppButton v-if="connection.status === 'online'" variant="ghost" @click="loadDevices">
+            <i-codicon-refresh class="btn-ic" />
+            刷新
+          </AppButton>
+        </div>
+
+        <div v-if="connection.meta" class="set-row">
+          <div class="set-main">
+            <div class="set-title">服务信息</div>
+            <div class="kv">
+              <span>mod 版本</span><span class="mono">{{ connection.meta.modVersion }}</span>
+              <span>游戏版本</span><span class="mono">{{ connection.meta.gameVersion }}</span>
+              <span v-if="connection.meta.channel">渠道</span>
+              <span v-if="connection.meta.channel" class="mono">{{ connection.meta.channel }}</span>
+              <span>API</span><span class="mono">v{{ connection.meta.api.join(' · v') }}</span>
+              <template v-if="macros.server">
+                <span>监听</span><span class="mono">{{ macros.server.listen }} :{{ macros.server.port }}</span>
+                <span>运行时长</span><span class="mono">{{ fmtUptime(macros.server.uptimeMs) }}</span>
+              </template>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- 编辑器 -->
-      <section class="card">
-        <h2>编辑器</h2>
-        <div class="opt-row">
-          <label class="grow">主题</label>
-          <AppSelect v-model="theme" :options="THEME_OPTIONS" class="num" />
+      <h2 class="section-caption">编辑器</h2>
+      <section class="set-group">
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">主题</div>
+            <div class="set-desc">面板深浅色；「跟随系统」自动切换。</div>
+          </div>
+          <AppSelect v-model="theme" :options="THEME_OPTIONS" class="sel" />
         </div>
-        <div class="opt-row">
-          <label class="grow">
-            语言
-            <span class="hint-inline">编辑器界面文案；刷新页面后生效</span>
-          </label>
-          <AppSelect v-model="language" :options="LANGUAGE_OPTIONS" class="num" />
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">语言</div>
+            <div class="set-desc">编辑器界面文案；刷新页面后生效。</div>
+          </div>
+          <AppSelect v-model="language" :options="LANGUAGE_OPTIONS" class="sel" />
         </div>
-        <div class="opt-row">
-          <label class="grow">字号</label>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">字号</div>
+            <div class="set-desc">Monaco 编辑器字体大小（10–28）。</div>
+          </div>
           <input v-model.number="settings.fontSize" type="number" min="10" max="28" class="num" />
         </div>
-        <div class="opt-row">
-          <label class="grow">缩进宽度</label>
-          <AppSelect v-model="tabSize" :options="TAB_OPTIONS" class="num" />
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">缩进宽度</div>
+            <div class="set-desc">Tab 对应的空格数。</div>
+          </div>
+          <AppSelect v-model="tabSize" :options="TAB_OPTIONS" class="sel sel-sm" />
         </div>
-        <div class="opt-row">
-          <label class="grow">自动换行</label>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">自动换行</div>
+            <div class="set-desc">长行在可视宽度处折行显示。</div>
+          </div>
           <AppCheckbox v-model="settings.wordWrap" />
         </div>
-        <div class="opt-row">
-          <label class="grow">缩略图（minimap）</label>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">缩略图（minimap）</div>
+            <div class="set-desc">编辑器右侧的代码缩略导航。</div>
+          </div>
           <AppCheckbox v-model="settings.minimap" />
         </div>
-        <div class="opt-row">
-          <label class="grow">
-            JS 语义诊断（checkJs）
-            <span class="hint-inline">语法错误恒开；开启后按 neomacros.d.ts 做类型检查</span>
-          </label>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">JS 语义诊断（checkJs）</div>
+            <div class="set-desc">语法错误恒开；开启后按 neomacros.d.ts 做类型检查。</div>
+          </div>
           <AppCheckbox v-model="settings.checkJs" />
         </div>
-        <div class="opt-row">
-          <span class="grow" />
-          <button class="btn btn-ghost" @click="resetSettings">恢复默认</button>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">恢复默认</div>
+            <div class="set-desc">将编辑器与界面设置重置为默认值。</div>
+          </div>
+          <AppButton variant="ghost" @click="resetSettings">恢复默认</AppButton>
         </div>
       </section>
 
       <!-- Registry 实例与账号 -->
-      <section class="card">
-        <h2>Registry 账号</h2>
-        <div v-if="account.user" class="device-row">
-          <AppIcon name="explorer" :size="14" />
-          <span class="grow">
-            @{{ account.user.username }}
-            <span v-if="accountDisplay !== account.user.username" class="dim">（{{ accountDisplay }}）</span>
-          </span>
-          <span class="mono dim">{{ account.user.role ?? 'user' }}</span>
-          <button class="btn btn-ghost" @click="account.apiKeysModal = true">API keys</button>
-          <button class="btn btn-ghost" @click="account.myPackagesModal = true">我的包</button>
-          <button class="btn btn-ghost" @click="signOut">退出登录</button>
-        </div>
-        <div v-else class="device-row">
-          <AppIcon name="key" :size="14" />
-          <span class="grow dim">未登录 registry（登录后可发布包、管理 API keys 与私有源凭据）</span>
-          <button class="btn btn-primary" @click="account.loginModal = true; account.loginMode = 'login'">登录 / 注册</button>
+      <h2 class="section-caption">Registry 账号</h2>
+      <section class="set-group">
+        <div class="set-row">
+          <div class="set-main">
+            <div v-if="account.user" class="set-title account-line">
+              <i-codicon-files class="row-ic" />
+              <span>
+                @{{ account.user.username }}
+                <span v-if="accountDisplay !== account.user.username" class="dim">（{{ accountDisplay }}）</span>
+              </span>
+              <span class="mono dim">{{ account.user.role ?? 'user' }}</span>
+            </div>
+            <div v-else class="set-title account-line">
+              <i-codicon-key class="row-ic" />
+              <span class="dim">未登录 registry（登录后可发布包、管理 API keys 与私有源凭据）</span>
+            </div>
+          </div>
+          <div class="set-control">
+            <template v-if="account.user">
+              <AppButton variant="ghost" @click="account.apiKeysModal = true">API keys</AppButton>
+              <AppButton variant="ghost" @click="account.myPackagesModal = true">我的包</AppButton>
+              <AppButton variant="ghost" @click="signOut">退出登录</AppButton>
+            </template>
+            <AppButton v-else variant="primary" @click="account.loginModal = true; account.loginMode = 'login'">登录 / 注册</AppButton>
+          </div>
         </div>
 
-        <div class="sub">
-          <h3>Registry 实例地址</h3>
-          <div class="row">
-            <input v-model="regUrlInput" class="grow mono" placeholder="https://registry.neomacros.tuanzi.ink" spellcheck="false" @keydown.enter="probeRegistry" />
-            <button class="btn btn-ghost" :disabled="regProbing || !regUrlInput.trim()" @click="probeRegistry">
-              {{ regProbing ? '验证中…' : '验证' }}
-            </button>
-            <button class="btn btn-primary" :disabled="regProbing || regUrlInput.trim() === registryConfig.baseUrl" @click="applyRegistryUrl">
-              保存
-            </button>
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">Registry 实例地址</div>
+            <div class="set-desc">
+              registry 通道与面板到 mod 的通道完全独立（账号与发布直连 registry）；API key 按实例地址隔离存于 IndexedDB。
+            </div>
+            <p v-if="regProbeError" class="set-desc err-hint">验证失败：{{ regProbeError }}</p>
+            <div v-else-if="regProbeInfo" class="kv">
+              <span>实例名</span><span class="mono">{{ regProbeInfo.name }}</span>
+              <span>协议</span><span class="mono">schema {{ regProbeInfo.schema }}</span>
+              <span>能力</span>
+              <span>
+                <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.search }">search</span>
+                <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.distTags }">distTags</span>
+                <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.deprecate }">deprecate</span>
+                <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.privatePackages }">privatePackages</span>
+              </span>
+              <span>鉴权</span><span class="mono">{{ regProbeInfo.authModes.join(', ') }}</span>
+            </div>
           </div>
-          <p class="hint">
-            registry 通道与面板到 mod 的通道完全独立（账号与发布直连 registry）；API key 按实例地址隔离存于 IndexedDB。
-          </p>
-          <p v-if="regProbeError" class="hint err-hint">验证失败：{{ regProbeError }}</p>
-          <div v-else-if="regProbeInfo" class="kv">
-            <span>实例名</span><span class="mono">{{ regProbeInfo.name }}</span>
-            <span>协议</span><span class="mono">schema {{ regProbeInfo.schema }}</span>
-            <span>能力</span>
-            <span>
-              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.search }">search</span>
-              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.distTags }">distTags</span>
-              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.deprecate }">deprecate</span>
-              <span class="cap-chip" :class="{ off: !regProbeInfo.capabilities.privatePackages }">privatePackages</span>
-            </span>
-            <span>鉴权</span><span class="mono">{{ regProbeInfo.authModes.join(', ') }}</span>
+          <div class="set-control">
+            <AppInput v-model="regUrlInput" class="addr mono" placeholder="https://registry.neomacros.tuanzi.ink" @keydown.enter="probeRegistry" />
+            <AppButton variant="ghost" :disabled="regProbing || !regUrlInput.trim()" @click="probeRegistry">
+              {{ regProbing ? '验证中…' : '验证' }}
+            </AppButton>
+            <AppButton variant="primary" :disabled="regProbing || regUrlUnchanged" @click="applyRegistryUrl">
+              保存
+            </AppButton>
           </div>
         </div>
       </section>
 
       <!-- 脚本市场 -->
-      <section class="card">
-        <h2>脚本市场</h2>
-        <p class="hint">
-          支持配置多个 registry 实例来源（可带凭据换下载 token），源列表保存在本机 Mod 配置中，多浏览器共享。
-        </p>
-        <div class="row">
-          <button
-            class="btn btn-primary"
-            @click="selectActivity('marketplace')"
-          >
-            <AppIcon name="marketplace" :size="14" />
-            打开脚本市场
-          </button>
-          <button
-            class="btn btn-ghost"
-            @click="marketplace.showSourcesModal = true; selectActivity('marketplace')"
-          >
-            <AppIcon name="globe" :size="14" />
-            管理市场来源
-          </button>
+      <h2 class="section-caption">脚本市场</h2>
+      <section class="set-group">
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">市场来源</div>
+            <div class="set-desc">
+              支持配置多个 registry 实例来源（可带凭据换下载 token），源列表保存在本机 Mod 配置中，多浏览器共享。
+            </div>
+          </div>
+          <div class="set-control">
+            <AppButton variant="primary" @click="selectActivity('marketplace')">
+              <i-codicon-extensions class="btn-ic" />
+              打开脚本市场
+            </AppButton>
+            <AppButton variant="ghost" @click="marketplace.showSourcesModal = true; selectActivity('marketplace')">
+              <i-codicon-globe class="btn-ic" />
+              管理市场来源
+            </AppButton>
+          </div>
         </div>
       </section>
 
       <!-- 关于 -->
-      <section class="card">
-        <h2>关于</h2>
-        <p class="hint">
-          NeoMacros 面板 —— 与游戏内 v2 面板同源的网页版宏管理与脚本编辑器。
-          密钥仅存于本浏览器（IndexedDB，不可导出）；所有状态来自本机 mod 服务。
-        </p>
-        <div v-if="connection.status === 'online'" class="kv">
-          <span>实时 API 契约</span>
-          <a class="mono link" :href="`http://${connection.host}/api-docs/openapi.json`" target="_blank" rel="noopener">
-            /api-docs/openapi.json
-          </a>
+      <h2 class="section-caption">关于</h2>
+      <section class="set-group">
+        <div class="set-row">
+          <div class="set-main">
+            <div class="set-title">NeoMacros 面板</div>
+            <div class="set-desc">
+              与游戏内 v2 面板同源的网页版宏管理与脚本编辑器。
+              密钥仅存于本浏览器（IndexedDB，不可导出）；所有状态来自本机 mod 服务。
+            </div>
+            <div v-if="apiDocsOnline" class="kv">
+              <span>实时 API 契约</span>
+              <a class="mono link" :href="apiDocsHref" target="_blank" rel="noopener">
+                /api-docs/openapi.json
+              </a>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -356,6 +401,7 @@ function fmtUptime(ms: number): string {
 </template>
 
 <style scoped>
+/* VS Code 设置页式样：分区标题 11px 大写弱化 + 行内细分隔线，控件右对齐 */
 .settings-view {
   height: 100%;
   overflow-y: auto;
@@ -379,61 +425,111 @@ h1 {
   font-weight: 600;
 }
 
+.btn-ic {
+  width: 13px;
+  height: 13px;
+}
+
+.row-ic {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+  flex: none;
+}
+
 .sections {
-  max-width: 720px;
+  max-width: 760px;
   padding: 0 22px;
   display: flex;
   flex-direction: column;
+}
+
+.section-caption {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-3);
+  margin: 18px 0 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.set-group {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 设置行：左标题+描述，右控件（VS Code 同款布局） */
+.set-row {
+  display: flex;
+  align-items: flex-start;
   gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--divider);
 }
 
-.card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 16px 18px;
+.set-row:last-child {
+  border-bottom: none;
 }
 
-h2 {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 12px;
-  color: var(--text-1);
-}
-
-h3 {
-  font-size: 12px;
-  font-weight: 600;
-  margin: 0 0 8px;
-  color: var(--text-2);
-}
-
-.sub {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--divider);
-}
-
-.sub-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.sub-head h3 {
-  margin: 0;
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.grow {
+.set-main {
   flex: 1;
   min-width: 0;
+}
+
+.set-title {
+  font-size: 13px;
+  color: var(--text-1);
+  line-height: 1.5;
+}
+
+.set-desc {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 2px;
+  line-height: 1.6;
+}
+
+.set-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.sel {
+  min-width: 120px;
+}
+
+.sel-sm {
+  min-width: 72px;
+}
+
+.num {
+  width: 72px;
+  font-size: 12px;
+}
+
+.addr {
+  width: 220px;
+  font-size: 12px;
+}
+
+.device-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.account-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .mono {
@@ -445,37 +541,12 @@ h3 {
   color: var(--text-3);
 }
 
-.hint {
-  font-size: 11px;
-  color: var(--text-3);
-  margin: 4px 0 0;
-  line-height: 1.7;
-}
-
-.hint-inline {
-  display: block;
-  font-size: 10px;
-  color: var(--text-3);
-  font-weight: 400;
-}
-
-.device-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-  font-size: 12px;
-}
-
-.device-row svg {
-  color: var(--text-3);
-}
-
 .kv {
   display: grid;
   grid-template-columns: 110px 1fr;
   gap: 4px 14px;
   font-size: 12px;
+  margin-top: 6px;
 }
 
 .kv > span:first-child {
@@ -490,25 +561,6 @@ h3 {
 
 .link:hover {
   text-decoration: underline;
-}
-
-.opt-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 0;
-  font-size: 13px;
-}
-
-.num {
-  width: 72px;
-}
-
-.checkbox {
-  width: 15px;
-  height: 15px;
-  accent-color: var(--accent);
-  padding: 0;
 }
 
 .err-hint {

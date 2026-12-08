@@ -24,8 +24,8 @@ import { revealInEditor } from '@/stores/editor'
 import { formatArgs, countText, timerText, stringifyNode, type DisplaySeg } from './consoleFormat'
 import ConsoleMessage from './ConsoleMessage.vue'
 import ConsolePrompt from './ConsolePrompt.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect, { type SelectOption } from '@/components/ui/AppSelect.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 import AppPopover from '@/components/ui/AppPopover.vue'
 import type { ConsoleEntry } from '@/types/api'
@@ -96,10 +96,11 @@ function selectBucket(bucket: LevelBucket | 'all'): void {
 
 // ---- 行渲染 ----------------------------------------------------------------
 
+/* 级别语义色（固定语义：error 红 / warn 琥珀 / info 中性 / debug 弱化） */
 const LOG_COLORS: Record<string, string> = {
   ERROR: 'var(--danger)',
   WARN: 'var(--warning)',
-  INFO: 'var(--accent)',
+  INFO: 'var(--text-2)',
   DEBUG: 'var(--text-3)',
   TRACE: 'var(--text-3)',
 }
@@ -108,7 +109,7 @@ const CONSOLE_COLORS: Record<string, string> = {
   error: 'var(--danger)',
   assert: 'var(--danger)',
   warn: 'var(--warning)',
-  info: 'var(--accent)',
+  info: 'var(--text-2)',
   log: 'var(--text-1)',
   debug: 'var(--text-3)',
 }
@@ -242,44 +243,44 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
           </AppCheckbox>
         </div>
       </AppPopover>
-      <input v-model="mergedFilters.search" class="log-search" placeholder="过滤…" spellcheck="false" />
+      <AppInput v-model="mergedFilters.search" class="log-search" placeholder="过滤…" />
       <button
         class="tool"
         :class="{ on: settings.consoleSidebar }"
         :title="settings.consoleSidebar ? '隐藏控制台侧栏' : '显示控制台侧栏'"
         @click="settings.consoleSidebar = !settings.consoleSidebar"
       >
-        <AppIcon name="sidebar" :size="13" />
+        <i-codicon-layout-sidebar-left class="tool-ic" />
       </button>
       <button class="tool" title="清屏" @click="clearMergedView">
-        <AppIcon name="trash" :size="13" />
+        <i-codicon-trash class="tool-ic" />
       </button>
     </div>
 
     <div class="console-body">
       <aside v-if="settings.consoleSidebar" class="console-aside">
         <button class="aside-row" @click="selectBucket('all')">
-          <span class="aside-ic">≡</span>
+          <i-codicon-list-flat class="aside-ic" />
           <span v-if="bucketCounts.all === 0">暂无消息</span>
           <template v-else>全部 <span class="aside-count">{{ bucketCounts.all }}</span></template>
         </button>
         <button class="aside-row" @click="selectBucket('error')">
-          <span class="aside-ic err">⊗</span>
+          <i-codicon-error class="aside-ic err" />
           <span v-if="bucketCounts.error === 0">无错误</span>
           <template v-else>错误 <span class="aside-count">{{ bucketCounts.error }}</span></template>
         </button>
         <button class="aside-row" @click="selectBucket('warn')">
-          <span class="aside-ic warn">⚠</span>
+          <i-codicon-warning class="aside-ic warn" />
           <span v-if="bucketCounts.warn === 0">无警告</span>
           <template v-else>警告 <span class="aside-count">{{ bucketCounts.warn }}</span></template>
         </button>
         <button class="aside-row" @click="selectBucket('info')">
-          <span class="aside-ic info">ℹ</span>
+          <i-codicon-info class="aside-ic info" />
           <span v-if="bucketCounts.info === 0">无信息</span>
           <template v-else>信息 <span class="aside-count">{{ bucketCounts.info }}</span></template>
         </button>
         <button class="aside-row" @click="selectBucket('verbose')">
-          <span class="aside-ic verbose">♪</span>
+          <i-codicon-symbol-event class="aside-ic verbose" />
           <span v-if="bucketCounts.verbose === 0">无详细</span>
           <template v-else>详细 <span class="aside-count">{{ bucketCounts.verbose }}</span></template>
         </button>
@@ -402,8 +403,9 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 26px;
+  padding: 0 8px;
   font-size: 11px;
-  padding: 3px 8px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
   white-space: nowrap;
@@ -430,23 +432,24 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
 .levels-count {
   margin-left: auto;
   color: var(--text-3);
+  font-family: var(--font-mono);
 }
 
 .log-search {
   flex: 1;
   max-width: 260px;
-  font-size: 11px;
-  padding: 2px 8px;
+  font-size: 12px;
 }
 
 .tool {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 7px;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 11px;
+  flex: none;
 }
 
 .tool:hover {
@@ -457,6 +460,11 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
 .tool.on {
   background: var(--active);
   color: var(--accent);
+}
+
+.tool-ic {
+  width: 13px;
+  height: 13px;
 }
 
 .console-body {
@@ -480,9 +488,10 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 22px;
   font-size: 12px;
   font-family: var(--font-ui);
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: var(--radius-sm);
   color: var(--text-1);
   text-align: left;
@@ -494,8 +503,8 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
 
 .aside-ic {
   flex: none;
-  width: 16px;
-  text-align: center;
+  width: 13px;
+  height: 13px;
   color: var(--text-2);
 }
 
@@ -524,14 +533,15 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
   flex: 1;
   overflow-y: auto;
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.75;
-  padding: 6px 0;
+  font-size: 12px;
+  line-height: 20px;
+  padding: 4px 0;
 }
 
 .line {
   display: flex;
   gap: 8px;
+  min-height: 20px;
   padding: 0 12px;
   align-items: baseline;
 }
@@ -552,14 +562,15 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
 .time {
   color: var(--text-3);
   flex: none;
-  font-size: 10px;
-  width: 56px;
+  font-size: 11px;
+  width: 52px;
   user-select: none;
 }
 
 .level {
   flex: none;
   width: 44px;
+  font-size: 11px;
   font-weight: 600;
   user-select: none;
 }
@@ -568,6 +579,7 @@ function stringifyCell(node: ConsoleEntry['args'][number]): string {
   color: var(--text-3);
   flex: none;
   max-width: 150px;
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

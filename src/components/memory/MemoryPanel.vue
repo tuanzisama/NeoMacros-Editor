@@ -18,7 +18,6 @@ import {
   type UplotData,
 } from '@/stores/memory'
 import { formatBytes } from '@/components/devtools/consoleFormat'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 
 /** 三图十字线联动分组 key（uPlot cursor.sync） */
@@ -71,22 +70,35 @@ let graalChart: uPlot | null = null
 let scriptsChart: uPlot | null = null
 let resizeObserver: ResizeObserver | null = null
 
+/** 从主题令牌读颜色（图表取色统一走这里；令牌缺失时给同值回退，不引入旧调色板） */
+function tokenColor(name: string, fallback: string): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v || fallback
+}
+
 /** 从主题令牌读轴/网格颜色（图表取色统一走这里） */
 function themeColors(): { text: string; grid: string } {
-  const cs = getComputedStyle(document.documentElement)
   return {
-    text: cs.getPropertyValue('--text-3').trim() || '#888',
-    grid: cs.getPropertyValue('--divider').trim() || '#333',
+    text: tokenColor('--text-3', '#6e7681'),
+    grid: tokenColor('--divider', '#262626'),
   }
 }
 
-/** 脚本系列调色板（按 taskId 稳定取色） */
-const PALETTE = [
-  '#4f9dff', '#57d98a', '#ffbe4b', '#ff5c5c', '#b48cff',
-  '#4bc9ff', '#ff8bb3', '#a8d84b', '#ffa04b', '#7de8d8',
-]
+/** 脚本系列调色板（全部取自主题令牌，随主题重建；按 taskId 稳定取色） */
+const PALETTE = computed<string[]>(() => {
+  void resolvedTheme.value // 依赖主题：切换后重算（chips 边框同步刷新）
+  return [
+    tokenColor('--accent', '#94d23d'),
+    tokenColor('--warning', '#d29922'),
+    tokenColor('--danger', '#f85149'),
+    tokenColor('--text-1', '#cccccc'),
+    tokenColor('--text-2', '#9d9d9d'),
+    tokenColor('--text-3', '#6e7681'),
+  ]
+})
 function scriptColor(taskId: number): string {
-  return PALETTE[Math.abs(taskId) % PALETTE.length]
+  const palette = PALETTE.value
+  return palette[Math.abs(taskId) % palette.length]
 }
 
 function axisOpts(): uPlot.Options['axes'] {
@@ -146,7 +158,12 @@ function scriptsSeriesData(taskIds: number[]): UplotData {
   return [entries.map((s) => s.ts / 1000), ...ys]
 }
 
-const JVM_COLORS = { used: '#57d98a', committed: '#4f9dff', max: '#ffbe4b' }
+/** JVM 三系列颜色（取自令牌：已用=品牌绿 / 已提交=中性灰 / 上限=琥珀虚线） */
+const JVM_COLORS = computed(() => ({
+  used: tokenColor('--accent', '#94d23d'),
+  committed: tokenColor('--text-2', '#9d9d9d'),
+  max: tokenColor('--warning', '#d29922'),
+}))
 
 /** (重)建三张图：系列数量/主题/容器变化时整体重建（样本量级小，开销可忽略） */
 function rebuildCharts(): void {
@@ -155,18 +172,19 @@ function rebuildCharts(): void {
   graalChart?.destroy()
   scriptsChart?.destroy()
 
+  const jvm = JVM_COLORS.value
   jvmChart = new uPlot(
     baseOpts(150, [
       {},
-      bytesSeries('已用', JVM_COLORS.used),
-      bytesSeries('已提交', JVM_COLORS.committed),
-      bytesSeries('上限', JVM_COLORS.max, [4, 3]),
+      bytesSeries('已用', jvm.used),
+      bytesSeries('已提交', jvm.committed),
+      bytesSeries('上限', jvm.max, [4, 3]),
     ]),
     jvmSeriesData() as unknown as uPlot.AlignedData,
     jvmEl.value,
   )
   graalChart = new uPlot(
-    baseOpts(110, [{}, bytesSeries('GraalJS 合计', '#b48cff')]),
+    baseOpts(110, [{}, bytesSeries('GraalJS 合计', tokenColor('--accent', '#94d23d'))]),
     graalSeriesData() as unknown as uPlot.AlignedData,
     graalEl.value,
   )
@@ -261,10 +279,11 @@ onBeforeUnmount(() => {
         :title="memory.paused ? '恢复实时' : '暂停实时'"
         @click="memory.paused = !memory.paused"
       >
-        <AppIcon :name="memory.paused ? 'play' : 'pause'" :size="14" />
+        <i-codicon-debug-pause v-if="!memory.paused" class="tool-ic" />
+        <i-codicon-play v-else class="tool-ic" />
       </button>
       <button class="tool" title="清空当前视图" @click="clearMemoryView">
-        <AppIcon name="trash" :size="14" />
+        <i-codicon-trash class="tool-ic" />
       </button>
       <span class="spacer" />
       <span class="hint">脚本口径 = 线程累计分配（增长/泄漏信号）</span>
@@ -317,9 +336,35 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--divider);
   flex: none;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  flex: none;
+}
+
+.tool:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+
+.tool.active {
+  background: var(--active);
+  color: var(--accent);
+}
+
+.tool-ic {
+  width: 14px;
+  height: 14px;
 }
 
 .spacer {

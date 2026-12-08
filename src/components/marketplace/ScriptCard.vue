@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import type { MarketplaceCatalogItem } from '@/types/marketplace'
 import { marketplace } from '@/stores/marketplace'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 
 const props = defineProps<{ item: MarketplaceCatalogItem }>()
 const emit = defineEmits<{
@@ -39,7 +39,7 @@ function fmtDownloads(n: number): string {
     <div class="card-head">
       <div class="icon-box">
         <img v-if="item.icon" :src="item.icon" alt="" class="icon-img" loading="lazy" />
-        <AppIcon v-else name="package" :size="20" />
+        <i-codicon-package v-else />
       </div>
 
       <div class="title-col">
@@ -55,17 +55,18 @@ function fmtDownloads(n: number): string {
       </div>
 
       <div class="action-col" @click.stop>
-        <button
+        <AppButton
           v-if="!item.installed || item.updateAvailable"
-          class="btn btn-primary"
+          variant="primary"
           :disabled="busy"
           @click="emit('install', item)"
         >
-          <AppIcon :name="item.updateAvailable ? 'upgrade' : 'download'" :size="13" />
+          <i-codicon-arrow-circle-up v-if="item.updateAvailable" />
+          <i-codicon-cloud-download v-else />
           {{ actionLabel }}
-        </button>
+        </AppButton>
         <span v-else class="installed-pill">
-          <AppIcon name="check" :size="12" />
+          <i-codicon-check />
           已安装
         </span>
       </div>
@@ -77,14 +78,15 @@ function fmtDownloads(n: number): string {
       <span v-if="item.deprecated" class="chip deprec-chip" :title="item.deprecated">已弃用</span>
       <span v-if="item.visibility === 'private'" class="chip priv-chip" title="私有包">private</span>
       <span v-if="(item.dependencyCount ?? 0) > 0" class="chip dep-chip" title="声明了依赖其他包">
-        <AppIcon name="package" :size="10" />
+        <i-codicon-package />
         依赖 {{ item.dependencyCount }}
       </span>
       <span v-if="usedByCount > 0" class="chip dep-chip" :title="`被 ${usedByCount} 个已安装脚本依赖`">
         被 {{ usedByCount }} 个脚本使用
       </span>
       <span class="chip src-chip" :class="{ official: item.sourceBuiltin }" :title="item.sourceName">
-        <AppIcon :name="item.sourceBuiltin ? 'shield' : 'globe'" :size="11" />
+        <i-codicon-shield v-if="item.sourceBuiltin" />
+        <i-codicon-globe v-else />
         {{ item.sourceName }}
       </span>
       <span
@@ -92,7 +94,7 @@ function fmtDownloads(n: number): string {
         class="chip warn-chip"
         :title="item.compatibilityReason"
       >
-        <AppIcon name="warn" :size="11" />
+        <i-codicon-warning />
         版本不兼容
       </span>
       <span v-if="item.locallyModified" class="chip warn-chip" title="本地文件已被修改">
@@ -107,7 +109,7 @@ function fmtDownloads(n: number): string {
           :class="{ high: perm === 'java' || perm === 'fs' }"
           :title="`需要权限: ${perm}`"
         >
-          <AppIcon name="lock" :size="10" />
+          <i-codicon-lock />
           {{ perm }}
         </span>
       </template>
@@ -116,11 +118,11 @@ function fmtDownloads(n: number): string {
       <span class="spacer" />
 
       <span v-if="item.downloads > 0" class="stat" title="下载量">
-        <AppIcon name="download" :size="11" />
+        <i-codicon-cloud-download />
         {{ fmtDownloads(item.downloads) }}
       </span>
       <span v-if="item.rating !== null" class="stat" title="评分">
-        <AppIcon name="star" :size="11" />
+        <i-codicon-star-full />
         {{ item.rating.toFixed(1) }}
       </span>
     </div>
@@ -128,13 +130,18 @@ function fmtDownloads(n: number): string {
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* VS Code 市场卡片：扁平矩形，无阴影，2px 圆角，靠 1px 边框区分层级 */
 .script-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
+  background: transparent;
   border: 1px solid var(--border);
   cursor: pointer;
   transition:
@@ -144,7 +151,7 @@ function fmtDownloads(n: number): string {
 
 .script-card:hover {
   border-color: var(--border-strong);
-  background: var(--bg-elevated-2);
+  background: var(--hover);
 }
 
 .card-head {
@@ -157,21 +164,18 @@ function fmtDownloads(n: number): string {
   width: 38px;
   height: 38px;
   flex: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--control);
-  color: var(--accent);
+  color: var(--text-2);
   overflow: hidden;
 }
 
-.icon-box.event {
-  color: var(--warning);
-}
-
-.icon-box.services {
-  color: var(--success);
+.icon-box svg {
+  width: 16px;
+  height: 16px;
 }
 
 .icon-img {
@@ -237,11 +241,13 @@ function fmtDownloads(n: number): string {
   flex: none;
 }
 
-.action-col .btn {
-  padding: 5px 10px;
-  font-size: 12px;
+/* 主按钮内图标：14px（按钮档） */
+.action-col .app-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
+/* 已安装态徽标：语义 --success */
 .installed-pill {
   display: inline-flex;
   align-items: center;
@@ -251,6 +257,11 @@ function fmtDownloads(n: number): string {
   font-size: 12px;
   color: var(--success);
   background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.installed-pill svg {
+  width: 12px;
+  height: 12px;
 }
 
 .summary {
@@ -281,6 +292,12 @@ function fmtDownloads(n: number): string {
   border-radius: var(--radius-sm);
   background: var(--control);
   color: var(--text-2);
+}
+
+.chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 .dep-chip {
@@ -335,5 +352,10 @@ function fmtDownloads(n: number): string {
   gap: 3px;
   font-size: 11px;
   color: var(--text-3);
+}
+
+.stat svg {
+  width: 12px;
+  height: 12px;
 }
 </style>

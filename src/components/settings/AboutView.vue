@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { connection } from '@/stores/connection'
 import { backToExplorer } from '@/stores/workspace'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 </script>
 
 <template>
@@ -20,21 +20,23 @@ import AppIcon from '@/components/ui/AppIcon.vue'
         配对设备的私钥只存在本浏览器（IndexedDB，不可导出），每请求 Ed25519/ECDSA 签名；
         面板本身无后端，一切数据来自游戏内 NeoMacros 服务。
       </p>
-      <button class="btn btn-ghost back" @click="backToExplorer">
-        <AppIcon name="close" :size="13" />
+      <AppButton variant="ghost" class="back" @click="backToExplorer">
+        <i-codicon-close class="back-ic" />
         关闭
-      </button>
+      </AppButton>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* 居中排版：版本 mono 元信息 + 细分隔线 */
 .about-view {
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: auto;
+  background: var(--bg-app);
 }
 
 .card {
@@ -44,18 +46,21 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 }
 
 .mark {
-  font-size: 40px;
+  font-size: 32px;
   color: var(--accent);
+  line-height: 1;
 }
 
 h1 {
-  font-size: 20px;
+  font-size: 16px;
   margin: 12px 0 4px;
   font-weight: 600;
+  color: var(--text-1);
 }
 
 .sub {
   color: var(--text-2);
+  font-size: 12px;
   margin: 0 0 16px;
 }
 
@@ -72,18 +77,26 @@ h1 {
 .meta {
   display: flex;
   justify-content: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   font-size: 12px;
   color: var(--text-3);
   font-family: var(--font-mono);
-  margin-bottom: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
 }
 
 .hint {
   font-size: 12px;
   color: var(--text-3);
   line-height: 1.8;
-  margin: 0 0 20px;
+  margin: 16px 0 20px;
+}
+
+.back-ic {
+  width: 13px;
+  height: 13px;
 }
 
 .back {

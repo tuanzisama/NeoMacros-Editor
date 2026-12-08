@@ -18,7 +18,8 @@ import { fetchRegistryInfo, publishPackage, isVersionConflict, registryConfig } 
 import type { PublishStatusResponse, PublishPackResult } from '@/types/marketplace'
 import type { RegistryInfo } from '@/types/registry'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 const emit = defineEmits<{ close: [] }>()
@@ -228,7 +229,7 @@ requireSignIn()
           :class="{ active: selectedId === c.id }"
           @click="pick(c.id)"
         >
-          <AppIcon name="package" :size="14" />
+          <i-codicon-package />
           <span class="mono pick-id">{{ c.id }}</span>
           <span class="dim mono">v{{ c.version }}</span>
           <span v-if="c.locallyModified" class="chip warn" title="本地有未提交修改，打包将包含这些改动">本地已修改</span>
@@ -245,12 +246,12 @@ requireSignIn()
       <div v-if="busy" class="dim">检查中…（清单合法性、engines、依赖在 registry 上是否存在）</div>
       <template v-else-if="status">
         <div v-if="status.ok" class="ok-line">
-          <AppIcon name="check" :size="15" />
+          <i-codicon-check />
           前置检查通过
         </div>
         <ul v-else class="problem-list">
           <li v-for="(p, i) in status.problems" :key="i">
-            <AppIcon name="warn" :size="13" />
+            <i-codicon-warning />
             <span class="mono">{{ p.code }}</span>
             <span class="grow">{{ p.message }}</span>
           </li>
@@ -272,7 +273,7 @@ requireSignIn()
     <div v-else-if="step === 3" class="pane">
       <label class="field">
         <span>版本号（读自清单，如需修改请到清单表单）</span>
-        <input class="mono" :value="`v${status?.manifest?.version ?? '?'}`" disabled />
+        <AppInput class="mono" :model-value="`v${status?.manifest?.version ?? '?'}`" disabled />
       </label>
       <label class="field">
         <span>更新日志（可选）</span>
@@ -293,7 +294,7 @@ requireSignIn()
       <div v-if="busy" class="dim">打包中…（mod 以安装同款规则构建 .tar.gz）</div>
       <template v-else-if="packed">
         <div class="ok-line">
-          <AppIcon name="check" :size="15" />
+          <i-codicon-check />
           打包完成
         </div>
         <dl class="kv">
@@ -312,14 +313,14 @@ requireSignIn()
       <div v-if="busy" class="dim">上传中…（PUT {{ registryConfig.baseUrl }}/packages/{{ selectedId }}）</div>
       <p v-else-if="error" class="error-text">{{ error }}</p>
       <template v-if="error && !busy">
-        <button class="btn btn-ghost" @click="goBack">返回重试</button>
+        <AppButton variant="ghost" @click="goBack">返回重试</AppButton>
       </template>
     </div>
 
     <!-- ⑥ 成功 -->
     <div v-else class="pane success-pane">
       <div class="ok-line big">
-        <AppIcon name="check" :size="18" />
+        <i-codicon-check />
         发布成功
       </div>
       <dl v-if="published" class="kv">
@@ -327,36 +328,40 @@ requireSignIn()
         <span>版本</span><span class="mono">v{{ published.version }}</span>
       </dl>
       <div class="success-actions">
-        <button class="btn btn-ghost" @click="openPackument">
-          <AppIcon name="external-link" :size="13" />
+        <AppButton variant="ghost" @click="openPackument">
+          <i-codicon-link-external />
           查看 packument
-        </button>
-        <button class="btn btn-primary" @click="finish">
-          <AppIcon name="refresh" :size="13" />
+        </AppButton>
+        <AppButton variant="primary" @click="finish">
+          <i-codicon-refresh />
           完成并刷新市场源
-        </button>
+        </AppButton>
       </div>
     </div>
 
     <!-- 底部推进按钮 -->
     <template v-if="step < 6" #footer>
-      <button v-if="step > 1" class="btn btn-ghost" :disabled="busy" @click="goBack">上一步</button>
+      <AppButton v-if="step > 1" variant="ghost" :disabled="busy" @click="goBack">上一步</AppButton>
       <span class="spacer" />
-      <button v-if="step === 1" class="btn btn-primary" :disabled="!selectedId || !authorSegmentOk" @click="toStatus">
+      <AppButton v-if="step === 1" variant="primary" :disabled="!selectedId || !authorSegmentOk" @click="toStatus">
         下一步：前置检查
-      </button>
-      <button v-else-if="step === 2" class="btn btn-primary" :disabled="!status?.ok" @click="toFill">
+      </AppButton>
+      <AppButton v-else-if="step === 2" variant="primary" :disabled="!status?.ok" @click="toFill">
         下一步：填写
-      </button>
-      <button v-else-if="step === 3" class="btn btn-primary" :disabled="busy" @click="toPack">下一步：打包</button>
-      <button v-else-if="step === 4" class="btn btn-primary" :disabled="!packed" @click="toUpload">
+      </AppButton>
+      <AppButton v-else-if="step === 3" variant="primary" :disabled="busy" @click="toPack">下一步：打包</AppButton>
+      <AppButton v-else-if="step === 4" variant="primary" :disabled="!packed" @click="toUpload">
         上传到 registry
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .stepper {
   display: flex;
   flex-wrap: wrap;
@@ -412,20 +417,29 @@ requireSignIn()
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-app);
   font-size: 12.5px;
   text-align: left;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.pick-row svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-2);
 }
 
 .pick-row:hover {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
+  background: var(--hover);
 }
 
 .pick-row.active {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  background: var(--active);
 }
 
 .pick-id {
@@ -472,8 +486,19 @@ requireSignIn()
   font-weight: 600;
 }
 
+.ok-line svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
 .ok-line.big {
   font-size: 15px;
+}
+
+.ok-line.big svg {
+  width: 16px;
+  height: 16px;
 }
 
 .problem-list {
@@ -491,11 +516,13 @@ requireSignIn()
   gap: 8px;
   font-size: 12px;
   padding: 6px 8px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .problem-list li svg {
+  width: 13px;
+  height: 13px;
   color: var(--danger);
   flex: none;
   margin-top: 1px;
@@ -503,6 +530,10 @@ requireSignIn()
 
 .problem-list .mono {
   color: var(--danger);
+}
+
+.problem-list .grow {
+  flex: 1;
 }
 
 .kv {
@@ -532,6 +563,16 @@ requireSignIn()
   resize: vertical;
   font-family: var(--font-mono);
   font-size: 12px;
+  color: var(--text-1);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  outline: none;
+}
+
+.field textarea:focus-visible {
+  border-color: var(--focus);
 }
 
 .check-row {
@@ -545,6 +586,12 @@ requireSignIn()
   display: flex;
   gap: 10px;
   margin-top: 6px;
+}
+
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .spacer {

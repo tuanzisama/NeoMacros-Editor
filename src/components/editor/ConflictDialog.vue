@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import type { EditorTab } from '@/stores/editor'
 import { resolveConflict, dismissConflict } from '@/stores/editor'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 
 const props = defineProps<{ tab: EditorTab }>()
 
@@ -32,13 +33,13 @@ const minePreview = computed(() => preview(props.tab.buffer))
       </div>
     </div>
     <template #footer>
-      <button class="btn btn-ghost" @click="dismissConflict(props.tab.path)">取消</button>
-      <button class="btn" @click="resolveConflict(props.tab.path, 'takeServer')">
+      <AppButton variant="ghost" @click="dismissConflict(props.tab.path)">取消</AppButton>
+      <AppButton @click="resolveConflict(props.tab.path, 'takeServer')">
         取服务端内容
-      </button>
-      <button class="btn btn-primary" @click="resolveConflict(props.tab.path, 'overwrite')">
+      </AppButton>
+      <AppButton variant="primary" @click="resolveConflict(props.tab.path, 'overwrite')">
         以我的内容覆盖
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>

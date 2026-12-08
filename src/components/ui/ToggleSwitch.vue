@@ -40,7 +40,8 @@ function onChange(v: unknown): void {
 }
 
 .switch:focus-visible {
-  box-shadow: 0 0 0 1px var(--accent);
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .switch.on {
@@ -59,7 +60,7 @@ function onChange(v: unknown): void {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #e8edf5;
+  background: #e8e8e8;
   transition: transform var(--dur) var(--ease);
 }
 

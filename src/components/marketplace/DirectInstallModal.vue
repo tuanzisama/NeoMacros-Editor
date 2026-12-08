@@ -6,7 +6,8 @@ import { runInstallUrl } from '@/stores/marketplace'
 import type { MarketplaceConflictPayload } from '@/types/marketplace'
 import { notify } from '@/stores/workspace'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 
 const emit = defineEmits<{ close: [] }>()
@@ -49,11 +50,10 @@ async function submit(overwrite = false): Promise<void> {
   <AppModal title="从 URL 直接安装（.tar.gz）" :width="500" @close="emit('close')">
     <div class="field">
       <label>.tar.gz 脚本包地址</label>
-      <input
+      <AppInput
         v-model="url"
         class="mono"
         placeholder="https://example.com/packages/author.script-1.0.0.tar.gz"
-        spellcheck="false"
         autofocus
         @keydown.enter="submit(false)"
       />
@@ -64,7 +64,7 @@ async function submit(overwrite = false): Promise<void> {
 
     <div class="field">
       <label>SHA-256 校验和（可选，推荐填写）</label>
-      <input v-model="sha256" class="mono" placeholder="64 位十六进制摘要" spellcheck="false" />
+      <AppInput v-model="sha256" class="mono" placeholder="64 位十六进制摘要" />
     </div>
 
     <label class="opt-row">
@@ -73,7 +73,7 @@ async function submit(overwrite = false): Promise<void> {
     </label>
 
     <div v-if="conflict" class="conflict-box">
-      <AppIcon name="warn" :size="15" />
+      <i-codicon-warning />
       <div>
         <strong>已存在同身份宏（{{ conflict.existingMacroId }}）</strong>
         <p>是否覆盖已有宏目录？</p>
@@ -83,19 +83,23 @@ async function submit(overwrite = false): Promise<void> {
     <p v-if="errorText" class="error-text">{{ errorText }}</p>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="emit('close')">取消</button>
-      <button v-if="conflict" class="btn btn-danger" :disabled="submitting" @click="submit(true)">
+      <AppButton variant="ghost" @click="emit('close')">取消</AppButton>
+      <AppButton v-if="conflict" variant="danger" :disabled="submitting" @click="submit(true)">
         {{ submitting ? '覆盖安装中…' : '覆盖安装' }}
-      </button>
-      <button v-else class="btn btn-primary" :disabled="!url.trim() || submitting" @click="submit(false)">
-        <AppIcon name="download" :size="13" />
+      </AppButton>
+      <AppButton v-else variant="primary" :disabled="!url.trim() || submitting" @click="submit(false)">
+        <i-codicon-cloud-download />
         {{ submitting ? '下载并安装中…' : '安装' }}
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .opt-row {
   display: flex;
   align-items: center;
@@ -111,13 +115,15 @@ async function submit(overwrite = false): Promise<void> {
   gap: 8px;
   margin-top: 12px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   font-size: 12.5px;
 }
 
 .conflict-box svg {
+  width: 14px;
+  height: 14px;
   color: var(--danger);
   flex: none;
   margin-top: 2px;
@@ -126,5 +132,21 @@ async function submit(overwrite = false): Promise<void> {
 .conflict-box p {
   margin: 4px 0 0;
   color: var(--text-2);
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.error-text {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
 }
 </style>

@@ -28,7 +28,8 @@ import {
 } from '@/utils/manifest'
 import { LIFECYCLE_LABELS } from '@/types/api'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppSelect, { type SelectOption } from '@/components/ui/AppSelect.vue'
 
 const props = defineProps<{ macro: MacroView }>()
@@ -259,7 +260,7 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
     <!-- 旧版 yml 清单：先迁移 -->
     <template v-else-if="legacyManifest">
       <div class="legacy-box">
-        <AppIcon name="warn" :size="15" />
+        <i-codicon-warning />
         <div>
           <strong>旧版清单（{{ MANIFEST_LEGACY }}）</strong>
           <p>
@@ -293,7 +294,7 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
       <div class="field-grid">
         <div class="field">
           <label>版本</label>
-          <input v-model="version" placeholder="1.0.0" spellcheck="false" />
+          <AppInput v-model="version" placeholder="1.0.0" />
         </div>
         <div class="field">
           <label>装载时机（lifecycle）</label>
@@ -305,12 +306,12 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
         <label>入口（main）</label>
         <div ref="pickerRef" class="picker">
           <button class="picker-toggle" type="button" @click="toggleMainPicker">
-            <AppIcon name="file-code" :size="14" class="picker-icon" />
+            <i-codicon-file-code class="picker-icon" />
             <span class="picker-value mono" :class="{ placeholder: !main }">{{
               main || 'index.js'
             }}</span>
             <span v-if="!main" class="def-tag">默认</span>
-            <AppIcon name="chevron" :size="12" class="chevron" :class="{ open: mainOpen }" />
+            <i-codicon-chevron-right class="chevron" :class="{ open: mainOpen }" />
           </button>
           <div v-if="mainOpen" class="picker-menu">
             <button
@@ -328,22 +329,20 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
               @click="onPickerRow(row)"
             >
               <template v-if="row.kind === 'default'">
-                <AppIcon name="file-code" :size="13" />
+                <i-codicon-file-code class="row-icon" />
                 <span class="name">index.js</span>
                 <span class="def-tag">默认</span>
               </template>
               <template v-else-if="row.kind === 'dir'">
-                <AppIcon
-                  name="chevron"
-                  :size="11"
+                <i-codicon-chevron-right
                   class="chevron row-chevron"
                   :class="{ open: pickerExpanded.has(row.node.rel) }"
                 />
-                <AppIcon name="folder" :size="13" class="dir-icon" />
+                <i-codicon-folder class="dir-icon" />
                 <span class="name">{{ row.node.name }}</span>
               </template>
               <template v-else>
-                <AppIcon name="file-code" :size="13" class="file-icon" />
+                <i-codicon-file-code class="file-icon" />
                 <span class="name">{{ row.node.name }}</span>
               </template>
             </button>
@@ -366,17 +365,17 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
       <div class="field-grid">
         <div class="field">
           <label>许可证（license）</label>
-          <input v-model="license" placeholder="MIT" spellcheck="false" />
+          <AppInput v-model="license" placeholder="MIT" />
         </div>
         <div class="field">
           <label>主页（homepage）</label>
-          <input v-model="homepage" placeholder="https://…" spellcheck="false" />
+          <AppInput v-model="homepage" placeholder="https://…" />
         </div>
       </div>
 
       <div class="field">
         <label>反馈地址（supportURL）</label>
-        <input v-model="supportURL" placeholder="https://…" spellcheck="false" />
+        <AppInput v-model="supportURL" placeholder="https://…" />
       </div>
 
       <div class="field">
@@ -385,7 +384,7 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
           <span v-for="p in permissions" :key="p" class="tag-chip perm">
             {{ p }}
             <button class="tag-x" :title="`移除 ${p}`" @click="permissions = permissions.filter((x) => x !== p)">
-              <AppIcon name="close" :size="10" />
+              <i-codicon-close />
             </button>
           </span>
           <input
@@ -405,7 +404,7 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
           <span v-for="k in keywords" :key="k" class="tag-chip">
             #{{ k }}
             <button class="tag-x" :title="`移除 ${k}`" @click="keywords = keywords.filter((x) => x !== k)">
-              <AppIcon name="close" :size="10" />
+              <i-codicon-close />
             </button>
           </span>
           <input
@@ -434,14 +433,14 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
               <td><input v-model="r.range" class="mono" placeholder="^1.0.0" spellcheck="false" /></td>
               <td class="col-x">
                 <button class="tag-x" title="移除" @click="depRows.splice(i, 1)">
-                  <AppIcon name="close" :size="11" />
+                  <i-codicon-close />
                 </button>
               </td>
             </tr>
           </tbody>
         </table>
         <button class="add-row" type="button" @click="depRows.push({ name: '', range: '' })">
-          <AppIcon name="plus" :size="12" />
+          <i-codicon-add />
           添加依赖
         </button>
         <span class="hint">依赖其他包时填写 package_id 与 npm 语义版本范围（如 ^1.2.0）。</span>
@@ -463,14 +462,14 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
               <td><input v-model="r.range" class="mono" placeholder=">=0.9.0" spellcheck="false" /></td>
               <td class="col-x">
                 <button class="tag-x" title="移除" @click="engineRows.splice(i, 1)">
-                  <AppIcon name="close" :size="11" />
+                  <i-codicon-close />
                 </button>
               </td>
             </tr>
           </tbody>
         </table>
         <button class="add-row" type="button" @click="engineRows.push({ name: '', range: '' })">
-          <AppIcon name="plus" :size="12" />
+          <i-codicon-add />
           添加引擎约束
         </button>
       </div>
@@ -479,10 +478,10 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
     </template>
     <p v-if="serverError" class="error-text">{{ serverError }}</p>
     <template #footer>
-      <button class="btn btn-ghost" @click="emit('close')">取消</button>
-      <button class="btn btn-primary" :disabled="!canSave" @click="save">
+      <AppButton variant="ghost" @click="emit('close')">取消</AppButton>
+      <AppButton variant="primary" :disabled="!canSave" @click="save">
         {{ saving ? '保存中…' : '保存' }}
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
@@ -515,7 +514,7 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
   gap: 4px;
   padding: 9px 11px;
   margin-bottom: 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
 }
@@ -564,7 +563,7 @@ textarea.desc-input {
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
   line-height: 1.6;
   background: color-mix(in srgb, var(--warning) 12%, transparent);
@@ -572,6 +571,8 @@ textarea.desc-input {
 }
 
 .legacy-box svg {
+  width: 15px;
+  height: 15px;
   color: var(--warning);
   flex: none;
   margin-top: 2px;
@@ -595,7 +596,7 @@ textarea.desc-input {
   gap: 5px;
   padding: 5px 7px;
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
 }
 
@@ -621,7 +622,12 @@ textarea.desc-input {
   color: var(--text-3);
   background: transparent;
   padding: 1px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
+}
+
+.tag-x svg {
+  width: 10px;
+  height: 10px;
 }
 
 .tag-x:hover {
@@ -665,6 +671,11 @@ textarea.desc-input {
   padding: 3px 6px;
 }
 
+.map-table .tag-x svg {
+  width: 11px;
+  height: 11px;
+}
+
 .col-x {
   width: 24px;
   text-align: center;
@@ -678,6 +689,11 @@ textarea.desc-input {
   color: var(--accent);
   background: transparent;
   padding: 3px 4px;
+}
+
+.add-row svg {
+  width: 12px;
+  height: 12px;
 }
 
 .add-row:hover {
@@ -697,18 +713,24 @@ textarea.desc-input {
   width: 100%;
   padding: 4px 8px;
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   text-align: left;
   transition: border-color var(--dur) var(--ease);
 }
 
 .picker-toggle:hover {
-  border-color: var(--border-strong);
+  border-color: var(--text-3);
+}
+
+.picker-toggle:focus-visible {
+  border-color: var(--focus);
 }
 
 .picker-icon {
   flex: none;
+  width: 14px;
+  height: 14px;
   color: var(--text-2);
 }
 
@@ -730,13 +752,15 @@ textarea.desc-input {
   font-size: 10px;
   line-height: 1;
   padding: 2px 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--control);
   color: var(--text-3);
 }
 
 .chevron {
   flex: none;
+  width: 12px;
+  height: 12px;
   color: var(--text-3);
   transition: transform var(--dur) var(--ease);
 }
@@ -745,6 +769,7 @@ textarea.desc-input {
   transform: rotate(90deg);
 }
 
+/* 下拉面板：悬浮层底 + 允许的投影 */
 .picker-menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -753,10 +778,10 @@ textarea.desc-input {
   max-height: 240px;
   overflow-y: auto;
   padding: 4px;
-  background: var(--bg-elevated);
+  background: var(--bg-elevated-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   z-index: 10;
 }
 
@@ -793,22 +818,24 @@ textarea.desc-input {
   white-space: nowrap;
 }
 
-.row-chevron {
-  width: 11px;
+.row-icon,
+.dir-icon,
+.file-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .dir-icon {
-  flex: none;
   color: var(--accent);
 }
 
 .file-icon {
-  flex: none;
   color: var(--text-2);
 }
 
 .picker-row .file-icon {
-  margin-left: 16px;
+  margin-left: 17px;
 }
 
 .picker-empty {

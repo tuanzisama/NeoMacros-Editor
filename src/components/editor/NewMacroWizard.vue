@@ -15,6 +15,8 @@ import { LIFECYCLE_LABELS } from '@/types/api'
 import type { Lifecycle } from '@/types/api'
 import AppSelect, { type SelectOption } from '@/components/ui/AppSelect.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 
 /** 起始片段（包模型口径：顶层只放定义与 import，激活逻辑一律进 onLoad；卸载钩子由宿主自动清理订阅） */
 const SNIPPETS: Record<string, { label: string; hint: string; code: (pkg: string) => string }> = {
@@ -215,22 +217,22 @@ async function submit(): Promise<void> {
     <div class="identity-grid">
       <div class="field">
         <label>作者（author）<span class="req">*</span></label>
-        <input
+        <AppInput
           v-model="author"
           placeholder="如 tuanzi"
-          spellcheck="false"
           :autofocus="!author"
+          :invalid="!!authorError"
           @keydown.enter="submit"
         />
         <span v-if="authorError" class="error-text">{{ authorError }}</span>
       </div>
       <div class="field">
         <label>名称（name）<span class="req">*</span></label>
-        <input
+        <AppInput
           v-model="name"
           placeholder="如 shop_reporter"
-          spellcheck="false"
           :autofocus="!!author"
+          :invalid="!!nameError"
           @keydown.enter="submit"
         />
         <span v-if="nameError" class="error-text">{{ nameError }}</span>
@@ -268,16 +270,16 @@ async function submit(): Promise<void> {
 
     <div class="field">
       <label>描述（可选）</label>
-      <input v-model="description" placeholder="一句话说明用途" @keydown.enter="submit" />
+      <AppInput v-model="description" placeholder="一句话说明用途" @keydown.enter="submit" />
     </div>
 
     <p v-if="serverError" class="error-text">{{ serverError }}</p>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="close">取消</button>
-      <button class="btn btn-primary" :disabled="!canSubmit" @click="submit">
+      <AppButton variant="ghost" @click="close">取消</AppButton>
+      <AppButton variant="primary" :disabled="!canSubmit" @click="submit">
         {{ submitting ? '创建中…' : '创建并编辑' }}
-      </button>
+      </AppButton>
     </template>
   </AppModal>
 </template>
@@ -300,7 +302,7 @@ async function submit(): Promise<void> {
   gap: 4px;
   padding: 10px 12px;
   margin-bottom: 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
 }

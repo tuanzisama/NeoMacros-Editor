@@ -10,7 +10,8 @@ import { account } from '@/stores/account'
 import { notify } from '@/stores/workspace'
 import type { RegistryApiKey } from '@/types/registry'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -104,26 +105,27 @@ onMounted(load)
     <!-- 一次性全文卡片 -->
     <div v-if="freshKey" class="fresh-key">
       <div class="fresh-head">
-        <AppIcon name="check" :size="14" />
+        <i-codicon-check />
         <strong>key 已创建（{{ freshKey.name ?? '未命名' }}）——仅此一次展示，请立即复制保存</strong>
       </div>
       <div class="fresh-body">
         <code class="mono">{{ freshKey.key }}</code>
-        <button class="btn btn-primary sm" @click="copyFresh">
-          <AppIcon :name="copied ? 'check' : 'copy'" :size="12" />
+        <AppButton variant="primary" class="sm" @click="copyFresh">
+          <i-codicon-check v-if="copied" />
+          <i-codicon-copy v-else />
           {{ copied ? '已复制' : '复制' }}
-        </button>
+        </AppButton>
       </div>
-      <button class="btn btn-ghost sm" @click="dismissFresh">我已保存，关闭</button>
+      <AppButton variant="ghost" class="sm" @click="dismissFresh">我已保存，关闭</AppButton>
     </div>
 
     <!-- 创建表单 -->
     <div class="create-row">
-      <input v-model="newName" class="grow" placeholder="key 名称（如 editor）" spellcheck="false" @keydown.enter="create" />
-      <button class="btn btn-primary" :disabled="creating" @click="create">
-        <AppIcon name="plus" :size="13" />
+      <AppInput v-model="newName" class="grow" placeholder="key 名称（如 editor）" @keydown.enter="create" />
+      <AppButton variant="primary" :disabled="creating" @click="create">
+        <i-codicon-add />
         {{ creating ? '创建中…' : '创建 key' }}
-      </button>
+      </AppButton>
     </div>
     <p v-if="createError" class="error-text">{{ createError }}</p>
 
@@ -134,26 +136,30 @@ onMounted(load)
       <div v-else-if="keys.length === 0" class="dim">还没有 API key。</div>
       <template v-else>
         <div v-for="k in keys" :key="k.id" class="key-row">
-          <AppIcon name="key" :size="13" class="key-icon" />
+          <i-codicon-key class="key-icon" />
           <span class="key-name">{{ k.name ?? '未命名' }}</span>
           <code class="key-mask mono" :title="masked(k)">{{ masked(k) }}</code>
           <span class="key-date mono">{{ fmtDate(k.createdAt) }}</span>
-          <button class="btn btn-ghost sm danger-txt" @click="revoke(k)">
-            <AppIcon name="trash" :size="12" />
+          <AppButton variant="ghost" class="sm danger-txt" @click="revoke(k)">
+            <i-codicon-trash />
             撤销
-          </button>
+          </AppButton>
         </div>
       </template>
     </div>
     <p class="page-hint">撤销 editor 正在使用的 key 会导致 registry 数据面 401（下次请求会弹出重新登录）。</p>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="emit('close')">关闭</button>
+      <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.mono {
+  font-family: var(--font-mono);
+}
+
 .page-hint {
   margin: 0 0 12px;
   font-size: 11.5px;
@@ -164,7 +170,7 @@ onMounted(load)
 .fresh-key {
   border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
   background: color-mix(in srgb, var(--success) 8%, transparent);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   padding: 10px 12px;
   margin-bottom: 14px;
   display: flex;
@@ -178,6 +184,12 @@ onMounted(load)
   gap: 6px;
   font-size: 12px;
   color: var(--success);
+}
+
+.fresh-head svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .fresh-body {
@@ -194,11 +206,6 @@ onMounted(load)
   font-size: 11px;
   word-break: break-all;
   user-select: text;
-}
-
-.btn.sm {
-  padding: 3px 8px;
-  font-size: 11.5px;
 }
 
 .create-row {
@@ -230,13 +237,15 @@ onMounted(load)
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-app);
   border: 1px solid var(--border);
   font-size: 12px;
 }
 
 .key-icon {
+  width: 13px;
+  height: 13px;
   color: var(--text-3);
   flex: none;
 }
@@ -260,12 +269,25 @@ onMounted(load)
   flex: none;
 }
 
-.danger-txt {
+.danger-txt:hover:not(:disabled) {
   color: var(--danger);
 }
 
 .dim {
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* AppButton 紧凑档（行内小按钮） */
+.sm {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
 }
 </style>

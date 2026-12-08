@@ -14,8 +14,8 @@ import {
 } from '@/stores/editor'
 import { focusEditor } from '@/stores/workspace'
 import { connection } from '@/stores/connection'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import MonacoPane from './MonacoPane.vue'
 import ConflictDialog from './ConflictDialog.vue'
 
@@ -75,7 +75,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 
 <template>
   <section class="editor-area">
-    <!-- 标签栏 -->
+    <!-- 标签栏（VS Code 式：active 底=编辑器色 + 顶部 1px 主调线） -->
     <div v-if="editor.tabs.length > 0" class="tabs-bar">
       <button
         v-for="tab in editor.tabs"
@@ -86,21 +86,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
         @click="switchTo(tab.path)"
         @auxclick.middle="requestClose(tab)"
       >
-        <AppIcon :name="tab.language === 'javascript' ? 'files' : 'settings'" :size="13" />
+        <i-codicon-file-code v-if="tab.language === 'javascript'" class="tab-icon" />
+        <i-codicon-json v-else-if="tab.language === 'json'" class="tab-icon" />
+        <i-codicon-file v-else class="tab-icon" />
         <span class="tab-title" :class="{ def: tab.definition }">{{ tab.title }}</span>
         <span class="close" role="button" title="关闭" @click.stop="requestClose(tab)">
           <span v-if="tab.dirty" class="dirty-dot" />
-          <AppIcon v-else name="close" :size="12" class="close-icon" />
+          <i-codicon-close v-else class="close-icon" />
         </span>
       </button>
     </div>
 
     <!-- 磁盘外部修改横幅 -->
     <div v-if="activeTab?.externalChange" class="banner">
-      <AppIcon name="warn" :size="14" />
+      <i-codicon-warning class="banner-icon" />
       <span>文件已在磁盘上被修改（游戏内或外部编辑器）。</span>
-      <button class="btn" @click="reloadFromDisk(activeTab!.path)">重新加载</button>
-      <button class="btn btn-ghost" @click="ignoreExternalChange(activeTab!.path)">忽略</button>
+      <AppButton class="banner-btn" @click="reloadFromDisk(activeTab!.path)">重新加载</AppButton>
+      <AppButton variant="ghost" class="banner-btn" @click="ignoreExternalChange(activeTab!.path)">
+        忽略
+      </AppButton>
     </div>
 
     <!-- 编辑器主体 -->
@@ -114,24 +118,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 
       <!-- 读取失败 -->
       <div v-else-if="activeTab?.loadError" class="state-overlay error">
-        <AppIcon name="warn" :size="20" />
+        <i-codicon-warning class="state-icon" />
         <p>{{ activeTab.loadError }}</p>
-        <button class="btn" @click="retryOpen(activeTab!)">重试</button>
+        <AppButton @click="retryOpen(activeTab!)">重试</AppButton>
       </div>
 
-      <!-- 欢迎页 -->
+      <!-- 欢迎页（VS Code welcome 形态：轻字重大字标 + 快捷提示） -->
       <div v-else-if="!activeTab" class="welcome">
-        <div class="mark">▣</div>
-        <h2>NeoMacros 编辑器</h2>
+        <span class="mark"><i-lucide-zap /></span>
+        <h2>NeoMacros</h2>
+        <p class="sub">宏脚本编辑器</p>
         <template v-if="connection.status === 'online'">
-          <p>从左侧选择一个宏开始编辑，或新建一个宏。</p>
+          <p class="lead">从左侧选择一个宏开始编辑，或新建一个宏。</p>
           <p class="tips">
             <span><b>Ctrl+S</b> 保存并热重载</span>
             <span><b>neo.</b> 唤出 API 补全</span>
           </p>
         </template>
         <template v-else>
-          <p>先连接到游戏内的 NeoMacros 服务。</p>
+          <p class="lead">先连接到游戏内的 NeoMacros 服务。</p>
         </template>
       </div>
     </div>
@@ -145,9 +150,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
     >
       <p>有未保存的更改，关闭前要保存吗？</p>
       <template #footer>
-        <button class="btn btn-ghost" @click="closeCandidate = null">取消</button>
-        <button class="btn" @click="closeWithoutSave">不保存</button>
-        <button class="btn btn-primary" @click="closeAndSave">保存并关闭</button>
+        <AppButton variant="ghost" @click="closeCandidate = null">取消</AppButton>
+        <AppButton @click="closeWithoutSave">不保存</AppButton>
+        <AppButton variant="primary" @click="closeAndSave">保存并关闭</AppButton>
       </template>
     </AppModal>
 
@@ -171,7 +176,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
   display: flex;
   align-items: stretch;
   background: var(--bg-chrome);
-  border-bottom: 1px solid var(--divider);
+  border-bottom: 1px solid var(--border);
   overflow-x: auto;
   flex: none;
 }
@@ -184,9 +189,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 10px 0 14px;
+  padding: 0 10px 0 12px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--text-3);
   border-right: 1px solid var(--divider);
   white-space: nowrap;
   position: relative;
@@ -196,7 +201,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 }
 
 .tab:hover {
-  color: var(--text-1);
+  color: var(--text-2);
   background: var(--hover);
 }
 
@@ -205,14 +210,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
   background: var(--bg-editor);
 }
 
+/* VS Code 式激活指示：顶部 1px 主调线 */
 .tab.active::after {
   content: '';
   position: absolute;
-  top: 0;
+  top: -1px;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 1px;
   background: var(--accent);
+}
+
+.tab-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .tab-title {
@@ -239,32 +251,45 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
   background: var(--control-hover);
 }
 
+.close-icon {
+  width: 12px;
+  height: 12px;
+}
+
 .dirty-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--text-1);
 }
 
 .banner {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
-  background: rgba(255, 190, 75, 0.1);
-  border-bottom: 1px solid rgba(255, 190, 75, 0.25);
-  color: var(--warning);
+  padding: 5px 14px;
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+  color: var(--text-1);
   font-size: 12px;
   flex: none;
 }
 
-.banner .btn {
-  padding: 2px 10px;
-  font-size: 12px;
+.banner-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--warning);
+  flex: none;
 }
 
-.banner span:first-of-type {
+.banner > span {
   flex: 1;
+}
+
+.banner-btn {
+  height: 22px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .editor-body {
@@ -286,6 +311,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 }
 
 .state-overlay.error {
+  color: var(--text-1);
+}
+
+.state-icon {
+  width: 20px;
+  height: 20px;
   color: var(--danger);
 }
 
@@ -324,25 +355,44 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--text-2);
   text-align: center;
 }
 
 .welcome .mark {
-  font-size: 42px;
-  color: var(--accent);
-  opacity: 0.85;
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border-radius: var(--radius-lg);
+  margin-bottom: 6px;
+}
+
+.welcome .mark svg {
+  width: 30px;
+  height: 30px;
 }
 
 .welcome h2 {
-  margin: 4px 0;
-  font-size: 18px;
+  margin: 0;
+  font-size: 30px;
   color: var(--text-1);
-  font-weight: 600;
+  font-weight: 300;
+  letter-spacing: 0.5px;
 }
 
-.welcome p {
+.welcome .sub {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--text-3);
+  letter-spacing: 2px;
+}
+
+.welcome .lead {
   margin: 0;
   font-size: 13px;
 }
@@ -350,7 +400,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 .tips {
   display: flex;
   gap: 22px;
-  margin-top: 10px !important;
+  margin-top: 14px !important;
   font-size: 12px;
   color: var(--text-3);
 }

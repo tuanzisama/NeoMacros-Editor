@@ -22,7 +22,8 @@ import {
 import { notify } from '@/stores/workspace'
 import { requireSignIn } from '@/stores/account'
 import { connection } from '@/stores/connection'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import ScriptCard from './ScriptCard.vue'
 import ScriptDetailView from './ScriptDetailView.vue'
@@ -72,8 +73,7 @@ const enabledSources = computed(() => marketplace.sources.filter((s) => s.enable
 const searchInput = ref(marketplace.filters.q)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-function onSearchChange(e: Event): void {
-  const val = (e.target as HTMLInputElement).value
+function onSearchChange(val: string): void {
   searchInput.value = val
   if (searchTimer !== null) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
@@ -230,7 +230,7 @@ onMounted(() => {
             :class="{ active: !isDetailRoute && marketplace.filters.view === 'discover' }"
             @click="selectView('discover')"
           >
-            <AppIcon name="marketplace" :size="14" />
+            <i-codicon-extensions />
             <span class="grow">发现脚本</span>
           </button>
           <button
@@ -238,7 +238,7 @@ onMounted(() => {
             :class="{ active: !isDetailRoute && marketplace.filters.view === 'installed' }"
             @click="selectView('installed')"
           >
-            <AppIcon name="package" :size="14" />
+            <i-codicon-package />
             <span class="grow">已安装</span>
             <span v-if="marketplace.installed.length > 0" class="pill">{{ marketplace.installed.length }}</span>
           </button>
@@ -247,7 +247,7 @@ onMounted(() => {
             :class="{ active: !isDetailRoute && marketplace.filters.view === 'updates' }"
             @click="selectView('updates')"
           >
-            <AppIcon name="upgrade" :size="14" />
+            <i-codicon-arrow-circle-up />
             <span class="grow">可更新</span>
             <span v-if="marketplace.updatableCount > 0" class="pill accent">
               {{ marketplace.updatableCount }}
@@ -265,7 +265,7 @@ onMounted(() => {
             :class="{ active: !marketplace.filters.source }"
             @click="selectSource('')"
           >
-            <AppIcon name="globe" :size="14" />
+            <i-codicon-globe />
             <span class="grow">全部来源</span>
           </button>
           <button
@@ -299,18 +299,18 @@ onMounted(() => {
       </div>
 
       <div class="nav-footer">
-        <button class="btn btn-primary full" @click="openPublish">
-          <AppIcon name="upgrade" :size="13" />
+        <AppButton variant="primary" class="full" @click="openPublish">
+          <i-codicon-arrow-circle-up />
           发布包
-        </button>
-        <button class="btn btn-ghost full" @click="marketplace.showSourcesModal = true">
-          <AppIcon name="globe" :size="13" />
+        </AppButton>
+        <AppButton variant="ghost" class="full" @click="marketplace.showSourcesModal = true">
+          <i-codicon-globe />
           管理市场来源
-        </button>
-        <button class="btn btn-ghost full" @click="marketplace.showDirectInstallModal = true">
-          <AppIcon name="link" :size="13" />
+        </AppButton>
+        <AppButton variant="ghost" class="full" @click="marketplace.showDirectInstallModal = true">
+          <i-codicon-link />
           从 URL 安装
-        </button>
+        </AppButton>
         <div class="nav-footer-sep" />
         <AccountSection />
       </div>
@@ -320,7 +320,7 @@ onMounted(() => {
     <section class="market-main">
       <!-- 旧版 Mod 降级提示 -->
       <div v-if="!marketplace.supported" class="empty-state">
-        <AppIcon name="marketplace" :size="40" class="empty-icon" />
+        <i-codicon-extensions class="empty-icon" />
         <h2>当前连接的 Mod 版本暂不支持脚本市场</h2>
         <p>请将游戏内的 NeoMacros 升级到包含 Marketplace API 的版本后再试。</p>
       </div>
@@ -330,7 +330,7 @@ onMounted(() => {
         <div v-if="marketplace.detailLoading" class="empty-state">加载脚本详情中…</div>
         <div v-else-if="marketplace.detailError" class="empty-state err">
           <p>{{ marketplace.detailError }}</p>
-          <button class="btn btn-ghost" @click="backToList">返回脚本列表</button>
+          <AppButton variant="ghost" @click="backToList">返回脚本列表</AppButton>
         </div>
         <ScriptDetailView
           v-else-if="marketplace.detail"
@@ -344,16 +344,15 @@ onMounted(() => {
       <template v-else>
         <header class="toolbar">
           <div class="search-box">
-            <AppIcon name="search" :size="14" class="s-icon" />
-            <input
-              :value="searchInput"
+            <i-codicon-search class="s-icon" />
+            <AppInput
+              :model-value="searchInput"
               class="s-input"
               placeholder="搜索脚本名称、package_id、作者或标签…"
-              spellcheck="false"
-              @input="onSearchChange"
+              @update:model-value="onSearchChange"
             />
             <button v-if="searchInput" class="s-clear" title="清空" @click="clearSearch">
-              <AppIcon name="close" :size="12" />
+              <i-codicon-close />
             </button>
           </div>
 
@@ -361,34 +360,34 @@ onMounted(() => {
             <AppSelect v-model="sortModel" :options="SORT_OPTIONS" />
           </div>
 
-          <button
+          <AppButton
             v-if="marketplace.filters.view === 'updates' && marketplace.updatableCount > 0"
-            class="btn btn-primary"
+            variant="primary"
             :disabled="updatingAll"
             @click="updateAll"
           >
-            <AppIcon name="upgrade" :size="13" />
+            <i-codicon-arrow-circle-up />
             {{ updatingAll ? '更新中…' : '全部更新' }}
-          </button>
+          </AppButton>
 
-          <button
-            class="btn btn-ghost"
+          <AppButton
+            variant="ghost"
             :disabled="marketplace.refreshing"
             title="强制刷新全部已启用来源"
             @click="onRefresh"
           >
-            <AppIcon name="refresh" :size="13" />
+            <i-codicon-refresh />
             {{ marketplace.refreshing ? '刷新中…' : '刷新索引' }}
-          </button>
+          </AppButton>
         </header>
 
         <!-- 部分源故障非阻塞提示 -->
         <div v-if="failedSources.length > 0" class="warn-strip">
-          <AppIcon name="warn" :size="14" />
+          <i-codicon-warning />
           <span class="grow">
             部分来源拉取失败：{{ failedSources.map((s) => `${s.name}（${s.error}）`).join('；') }}
           </span>
-          <button class="btn btn-ghost sm" @click="onRefresh">重试</button>
+          <AppButton variant="ghost" class="sm" @click="onRefresh">重试</AppButton>
         </div>
 
         <div class="catalog-scroll">
@@ -397,10 +396,10 @@ onMounted(() => {
           </div>
           <div v-else-if="marketplace.error" class="empty-state err">
             <p>{{ marketplace.error }}</p>
-            <button class="btn btn-ghost" @click="onRefresh">重试</button>
+            <AppButton variant="ghost" @click="onRefresh">重试</AppButton>
           </div>
           <div v-else-if="marketplace.catalog.length === 0" class="empty-state">
-            <AppIcon name="package" :size="34" class="empty-icon" />
+            <i-codicon-package class="empty-icon" />
             <p>
               {{
                 marketplace.filters.view === 'updates'
@@ -430,21 +429,23 @@ onMounted(() => {
             </div>
 
             <div v-if="totalPages > 1" class="pager">
-              <button
-                class="btn btn-ghost sm"
+              <AppButton
+                variant="ghost"
+                class="sm"
                 :disabled="marketplace.filters.page <= 1"
                 @click="goPage(marketplace.filters.page - 1)"
               >
                 上一页
-              </button>
+              </AppButton>
               <span class="pager-info">{{ marketplace.filters.page }} / {{ totalPages }}</span>
-              <button
-                class="btn btn-ghost sm"
+              <AppButton
+                variant="ghost"
+                class="sm"
                 :disabled="marketplace.filters.page >= totalPages"
                 @click="goPage(marketplace.filters.page + 1)"
               >
                 下一页
-              </button>
+              </AppButton>
             </div>
           </template>
         </div>
@@ -478,7 +479,7 @@ onMounted(() => {
 }
 
 .nav-rail {
-  width: 224px;
+  width: 220px;
   flex: none;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--divider);
@@ -525,17 +526,25 @@ onMounted(() => {
   text-decoration: underline;
 }
 
+/* 导航行：24px 高，VS Code 侧栏密度 */
 .nav-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-2);
   background: transparent;
   text-align: left;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.nav-item svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .nav-item:hover {
@@ -543,10 +552,10 @@ onMounted(() => {
   color: var(--text-1);
 }
 
+/* 选中行：--selected 底 + text-1 文字（VS Code 式，不染主调） */
 .nav-item.active {
-  background: var(--active);
-  color: var(--accent);
-  font-weight: 600;
+  background: var(--selected);
+  color: var(--text-1);
 }
 
 .grow {
@@ -563,6 +572,7 @@ onMounted(() => {
   padding: 1px 6px;
   border-radius: 8px;
   font-size: 10.5px;
+  line-height: 1.4;
   background: var(--control);
   color: var(--text-2);
 }
@@ -627,10 +637,9 @@ onMounted(() => {
   margin: 2px 0;
 }
 
-.btn.full {
+.full {
   width: 100%;
   justify-content: flex-start;
-  font-size: 12.5px;
 }
 
 .market-main {
@@ -645,7 +654,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 20px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--divider);
   background: var(--bg-app);
   flex-wrap: wrap;
@@ -662,12 +671,15 @@ onMounted(() => {
 .s-icon {
   position: absolute;
   left: 10px;
+  width: 14px;
+  height: 14px;
   color: var(--text-3);
   pointer-events: none;
 }
 
 .s-input {
   width: 100%;
+  height: 26px;
   padding-left: 30px;
   padding-right: 26px;
 }
@@ -683,6 +695,11 @@ onMounted(() => {
   justify-content: center;
   background: transparent;
   color: var(--text-3);
+}
+
+.s-clear svg {
+  width: 12px;
+  height: 12px;
 }
 
 .s-clear:hover {
@@ -705,7 +722,9 @@ onMounted(() => {
   color: var(--text-1);
 }
 
-.warn-strip svg {
+.warn-strip > svg {
+  width: 14px;
+  height: 14px;
   color: var(--warning);
   flex: none;
 }
@@ -790,11 +809,21 @@ onMounted(() => {
 }
 
 .empty-icon {
+  width: 36px;
+  height: 36px;
   opacity: 0.45;
 }
 
-.btn.sm {
-  padding: 4px 8px;
+/* AppButton 内图标：14px（按钮档） */
+.app-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* AppButton 紧凑档（分页/重试） */
+.sm {
+  height: 22px;
+  padding: 0 8px;
   font-size: 12px;
 }
 </style>

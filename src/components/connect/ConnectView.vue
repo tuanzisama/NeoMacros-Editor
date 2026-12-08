@@ -8,6 +8,8 @@ import {
   pairWithoutToken,
   lastHost,
 } from '@/stores/connection'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 
 const hostInput = ref(connection.host || lastHost() || '127.0.0.1:9454')
 const connecting = ref(false)
@@ -90,34 +92,32 @@ onUnmounted(() => {
 
 <template>
   <div class="connect-view">
-    <div class="hero">
-      <div class="mark">▣</div>
-      <h1>NeoMacros 面板</h1>
-      <p class="sub">管理按键 / 事件 / 服务宏，用内置 Monaco 编辑器编写脚本。</p>
-    </div>
-
     <section class="card">
-      <input
+      <div class="card-head">
+        <span class="mark">▣</span>
+        <h1>NeoMacros 面板</h1>
+      </div>
+      <p class="sub">输入游戏内 mod 服务地址完成连接与配对。</p>
+
+      <AppInput
         v-model="hostInput"
         class="field-input"
         placeholder="服务地址，如 127.0.0.1:30636"
-        spellcheck="false"
         @keydown.enter="doConnect"
       />
-      <input
+      <AppInput
         v-model="tokenInput"
         class="field-input"
         placeholder="配对 token（可留空，本机浏览器免 token 配对）"
-        spellcheck="false"
         @keydown.enter="doConnect"
       />
       <div class="btn-row">
-        <button class="btn btn-primary connect-btn" :disabled="!canSubmit" @click="doConnect">
+        <AppButton variant="primary" class="connect-btn" :disabled="!canSubmit" @click="doConnect">
           {{ buttonLabel }}
-        </button>
-        <button v-if="waitingConfirm" class="btn btn-ghost" @click="cancelWaiting">
+        </AppButton>
+        <AppButton v-if="waitingConfirm" variant="ghost" @click="cancelWaiting">
           取消
-        </button>
+        </AppButton>
       </div>
       <p v-if="waitingConfirm" class="note-text">
         请在游戏内确认配对请求（主菜单/游戏中会弹出确认窗口，也可在面板「配对列表」中审批）。
@@ -131,46 +131,51 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* VS Code quick-pick 式居中卡片 */
 .connect-view {
   height: 100%;
   overflow: auto;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 10vh 24px 48px;
-  gap: 24px;
-}
-
-.hero {
-  text-align: center;
-}
-
-.mark {
-  font-size: 34px;
-  color: var(--accent);
-  line-height: 1;
-}
-
-h1 {
-  font-size: 22px;
-  margin: 10px 0 4px;
-  font-weight: 600;
-}
-
-.sub {
-  color: var(--text-2);
-  margin: 0;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 18vh 24px 48px;
+  background: var(--bg-app);
 }
 
 .card {
-  width: min(420px, 100%);
+  width: min(400px, 100%);
   display: flex;
   flex-direction: column;
   gap: 10px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mark {
+  color: var(--accent);
+  font-size: 18px;
+  line-height: 1;
+}
+
+h1 {
+  font-size: 14px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.sub {
+  color: var(--text-2);
+  font-size: 12px;
+  margin: -4px 0 4px;
 }
 
 .field-input {
@@ -182,11 +187,11 @@ h1 {
 .btn-row {
   display: flex;
   gap: 8px;
+  margin-top: 2px;
 }
 
 .connect-btn {
   flex: 1;
-  justify-content: center;
 }
 
 .error-text {

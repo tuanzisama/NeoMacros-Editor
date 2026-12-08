@@ -7,6 +7,7 @@
 
 import { computed, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { TooltipProvider } from 'reka-ui'
 import TitleBar from '@/components/shell/TitleBar.vue'
 import ActivityBar from '@/components/shell/ActivityBar.vue'
 import StatusBar from '@/components/shell/StatusBar.vue'
@@ -177,25 +178,39 @@ onMounted(async () => {
   // query 深链总是伴随整页导航，boot 时消费一次即可
   await handleDeepLink(consumeDeepLink())
   booted.value = true
-  // boot 结束仍未就绪（不可达/未配对/无凭据）→ 连接页接管（旧 showConnectView 口径）
-  if (connection.status !== 'online' && !connection.sessionEstablished && route.name !== 'connect') {
-    void router.push({ name: 'connect' })
-  }
+  // boot 结束后立即对齐一次：深链配对快于 boot 时 watch（booted=false 期间）会错过跳转
+  reconcileRoute()
 })
 
 /** boot 完成后：会话失效（主动断开/解除配对/凭据失效降级）→ 连接页接管 */
 const booted = ref(false)
+
+/** 会话状态与路由对齐：未就绪→连接页；恢复在线且停留在连接页→回编辑器 */
+function reconcileRoute(): void {
+  if (connection.status !== 'online' && !connection.sessionEstablished && route.name !== 'connect') {
+    void router.push({ name: 'connect' })
+  }
+  // 恢复在线：从连接页回到编辑器（守卫只拦导航，状态变化需主动跳）
+  if (connection.status === 'online' && route.name === 'connect') {
+    void router.push({ name: 'editor' })
+  }
+}
+
 watch(
   () => [connection.status, connection.sessionEstablished] as const,
-  ([status, established]) => {
+  () => {
     if (!booted.value) return
-    if (status !== 'online' && !established && route.name !== 'connect') {
-      void router.push({ name: 'connect' })
-    }
-    // 恢复在线：从连接页回到编辑器（守卫只拦导航，状态变化需主动跳）
-    if (status === 'online' && route.name === 'connect') {
-      void router.push({ name: 'editor' })
-    }
+    reconcileRoute()
+  },
+)
+
+// 导航落地后再对齐一次：boot 的 push(connect) 与配对完成翻转 online 竞态时
+// （online 早于 /connect 落地，route.name 还是 editor），落地瞬间在此补跳回编辑器
+watch(
+  () => route.name,
+  () => {
+    if (!booted.value) return
+    reconcileRoute()
   },
 )
 
@@ -216,39 +231,41 @@ watch(
 
 <template>
   <div class="app-shell">
-    <TitleBar />
-    <ReconnectBanner />
-    <UpdateBanner />
-    <div class="app-body">
-      <ActivityBar />
-      <template v-if="onEditorRoute">
-        <MacroSideBar v-if="sidebarVisible" />
-        <div
-          v-if="sidebarVisible"
-          class="sidebar-resizer"
-          title="拖拽调宽，双击复位"
-          @pointerdown="startResize"
-          @dblclick="resetSidebarWidth"
-        />
-      </template>
-      <main class="main-area">
-        <div class="main-stack">
-          <div class="main-content">
-            <RouterView />
+    <TooltipProvider :delay-duration="400">
+      <TitleBar />
+      <ReconnectBanner />
+      <UpdateBanner />
+      <div class="app-body">
+        <ActivityBar />
+        <template v-if="onEditorRoute">
+          <MacroSideBar v-if="sidebarVisible" />
+          <div
+            v-if="sidebarVisible"
+            class="sidebar-resizer"
+            title="拖拽调宽，双击复位"
+            @pointerdown="startResize"
+            @dblclick="resetSidebarWidth"
+          />
+        </template>
+        <main class="main-area">
+          <div class="main-stack">
+            <div class="main-content">
+              <RouterView />
+            </div>
+            <DevToolsPanel v-if="workspace.bottomPanelOpen" />
           </div>
-          <DevToolsPanel v-if="workspace.bottomPanelOpen" />
-        </div>
-      </main>
-    </div>
-    <StatusBar />
+        </main>
+      </div>
+      <StatusBar />
 
-    <NewMacroWizard v-if="workspace.showNewMacro" />
-    <DeleteConfirm v-if="workspace.deleteTarget" />
+      <NewMacroWizard v-if="workspace.showNewMacro" />
+      <DeleteConfirm v-if="workspace.deleteTarget" />
 
-    <!-- Registry 账号（E-R-2）：全局挂载，marketplace 左栏与设置页共用 -->
-    <AccountModal v-if="account.loginModal" />
-    <ApiKeysModal v-if="account.apiKeysModal" @close="account.apiKeysModal = false" />
-    <MyPackagesModal v-if="account.myPackagesModal" @close="account.myPackagesModal = false" />
+      <!-- Registry 账号（E-R-2）：全局挂载，marketplace 左栏与设置页共用 -->
+      <AccountModal v-if="account.loginModal" />
+      <ApiKeysModal v-if="account.apiKeysModal" @close="account.apiKeysModal = false" />
+      <MyPackagesModal v-if="account.myPackagesModal" @close="account.myPackagesModal = false" />
+    </TooltipProvider>
   </div>
 </template>
 
