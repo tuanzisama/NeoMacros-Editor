@@ -36,6 +36,8 @@ export interface EditorTab {
   externalChange: boolean
   /** 内容被程序化整段替换的次数（MonacoPane 据此同步 model） */
   rev: number
+  /** 固定标签：靠左排列，批量关闭（关闭其他/右侧/已保存/全部）跳过 */
+  pinned: boolean
   /** 类型定义标签（d.ts，只读）：path 为 file:/// URI，不可保存 */
   definition?: boolean
 }
@@ -106,6 +108,7 @@ function makeTab(path: string, macroId: string): EditorTab {
     conflict: null,
     externalChange: false,
     rev: 0,
+    pinned: false,
   }
 }
 
@@ -166,6 +169,50 @@ export function closeTab(path: string): void {
     const next = editor.tabs[Math.min(i, editor.tabs.length - 1)]
     editor.activePath = next ? next.path : null
   }
+}
+
+/** 批量关闭标签（单次更新数组与活动标签，避免逐个关闭触发多次 Monaco 模型切换） */
+export function closeTabs(paths: Iterable<string>): void {
+  const drop = new Set(paths)
+  if (drop.size === 0) return
+  const prevActive = editor.activePath
+  const prevIdx = prevActive ? editor.tabs.findIndex((t) => t.path === prevActive) : -1
+  editor.tabs = editor.tabs.filter((t) => !drop.has(t.path))
+  if (prevActive && drop.has(prevActive)) {
+    const next = editor.tabs[Math.min(prevIdx, editor.tabs.length - 1)]
+    editor.activePath = next ? next.path : null
+  }
+}
+
+/** 固定标签：移至左侧固定区末尾 */
+export function pinTab(path: string): void {
+  const i = editor.tabs.findIndex((t) => t.path === path)
+  if (i < 0) return
+  const tab = editor.tabs[i]
+  if (tab.pinned) return
+  tab.pinned = true
+  const [removed] = editor.tabs.splice(i, 1)
+  const insertAt = editor.tabs.findIndex((t) => !t.pinned)
+  editor.tabs.splice(insertAt < 0 ? editor.tabs.length : insertAt, 0, removed)
+}
+
+/** 取消固定：移至非固定区首位（紧随其余固定标签之后） */
+export function unpinTab(path: string): void {
+  const i = editor.tabs.findIndex((t) => t.path === path)
+  if (i < 0) return
+  const tab = editor.tabs[i]
+  if (!tab.pinned) return
+  tab.pinned = false
+  const [removed] = editor.tabs.splice(i, 1)
+  const insertAt = editor.tabs.findIndex((t) => !t.pinned)
+  editor.tabs.splice(insertAt < 0 ? editor.tabs.length : insertAt, 0, removed)
+}
+
+export function togglePinTab(path: string): void {
+  const tab = findTab(path)
+  if (!tab) return
+  if (tab.pinned) unpinTab(path)
+  else pinTab(path)
 }
 
 /**

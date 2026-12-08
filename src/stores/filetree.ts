@@ -105,12 +105,11 @@ function retargetDirKeys(macroId: string, fromRel: string, toRel: string): void 
   }
 }
 
-/** 已开标签路径重定向（重命名/移动后；内容与 ETag 不变） */
+/** 已开标签路径重定向（重命名/移动后；同一宏内操作，macroId 与内容/ETag 不变） */
 function retargetTabs(fromFull: string, toFull: string, isDir: boolean): void {
   for (const t of editor.tabs) {
     if (t.path === fromFull) {
       t.path = toFull
-      t.macroId = toFull.split('/').slice(0, 2).join('/')
       t.title = baseName(toFull)
       if (editor.activePath === fromFull) editor.activePath = toFull
     } else if (isDir && t.path.startsWith(`${fromFull}/`)) {
@@ -354,12 +353,52 @@ export function buildTree(listing: MacroFiles): TreeNode[] {
 /** 配置对话框打开（由侧栏触发，对话框组件在侧栏内渲染） */
 export const configTarget = ref<MacroView | null>(null)
 
-/** 树选中高亮（跨路由跳转用，完整路径如 `keypress/foo/neomacro.yml`）；点击任意树行清除 */
+/** 树选中高亮（跨路由/标签定位用，完整路径如 `alice.demo/neomacro.json`）；点击任意树行清除 */
 export const treeSelection = ref<string | null>(null)
+
+/** 侧栏定位滚动请求：MacroSideBar 监听后切回脚本页签并滚到目标文件行 */
+export const revealFileRequest = ref<{ path: string; token: number } | null>(null)
+let revealFileToken = 0
 
 /** 树节点完整路径（侧栏与跳转共用口径：macroId/rel） */
 export function treePath(macroId: string, rel: string): string {
   return `${macroId}/${rel}`
+}
+
+/**
+ * 在资源管理器中显示指定文件（标签右键「在资源管理器中显示」）：
+ * 展开所属宏与全部祖先目录、清空阻挡搜索、高亮并滚动到该文件行。
+ */
+export async function revealFileInExplorer(path: string, macroId: string): Promise<void> {
+  const macro = macros.macros.find((m) => m.id === macroId)
+  if (!macro) {
+    notify('所属宏不在列表中', 'warning')
+    return
+  }
+  const q = macros.search.trim().toLowerCase()
+  if (q) {
+    const matched =
+      macro.name.toLowerCase().includes(q) ||
+      (macro.packageId ?? '').toLowerCase().includes(q) ||
+      macro.id.toLowerCase().includes(q) ||
+      macro.keywords.some((k) => k.toLowerCase().includes(q))
+    if (!matched) macros.search = ''
+  }
+  expandedIds.add(macro.id)
+  await ensureFiles(macro.id)
+  const rel = path.startsWith(`${macro.id}/`) ? path.slice(macro.id.length + 1) : ''
+  if (rel) {
+    const parts = rel.split('/')
+    for (let i = 1; i < parts.length; i++) {
+      expandedIds.add(dirKey(macro.id, parts.slice(0, i).join('/')))
+    }
+  }
+  treeSelection.value = path
+  workspace.sidebarOpen = true
+  if (router.currentRoute.value.name !== 'editor') {
+    await router.push({ name: 'editor' })
+  }
+  revealFileRequest.value = { path, token: ++revealFileToken }
 }
 
 /**

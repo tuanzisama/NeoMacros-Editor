@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 右键上下文菜单（reka-ui ContextMenu）：右键目标由 #trigger 插槽提供（as-child），菜单挂 body。 */
+import { computed } from 'vue'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuTrigger } from 'reka-ui'
 import type { Component } from 'vue'
 
@@ -8,14 +9,18 @@ export interface MenuItem {
   label: string
   icon?: Component
   danger?: boolean
-  /** 置灰不可点（如 mod 侧端点未实现） */
+  /** 置灰不可点 */
   disabled?: boolean
+  /** 禁用原因悬浮提示（仅在 disabled 为 true 时显示） */
+  disabledReason?: string
   /** 渲染在该项之前的分隔线 */
   separatorBefore?: boolean
 }
 
-defineProps<{ items: MenuItem[] }>()
+const props = defineProps<{ items: MenuItem[] }>()
 const emit = defineEmits<{ select: [id: string] }>()
+
+const hasAnyIcon = computed(() => props.items.some((item) => !!item.icon))
 </script>
 
 <template>
@@ -31,10 +36,11 @@ const emit = defineEmits<{ select: [id: string] }>()
             class="item"
             :class="{ danger: item.danger, disabled: item.disabled }"
             :disabled="item.disabled"
-            :title="item.disabled ? 'mod 侧端点未实现' : undefined"
+            :title="item.disabled ? item.disabledReason : undefined"
             @select="emit('select', item.id)"
           >
             <component :is="item.icon" v-if="item.icon" class="item-icon" />
+            <span v-else-if="hasAnyIcon" class="item-icon-spacer" />
             <span>{{ item.label }}</span>
           </ContextMenuItem>
         </template>
@@ -55,7 +61,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
-.item {
+.ctx-menu .item {
   width: 100%;
   display: flex;
   align-items: center;
@@ -70,28 +76,41 @@ const emit = defineEmits<{ select: [id: string] }>()
   user-select: none;
 }
 
-.item[data-highlighted] {
+.ctx-menu .item[data-highlighted]:not([data-disabled]) {
   background: var(--hover);
 }
 
-.item.danger {
+.ctx-menu .item.danger {
   color: var(--danger);
 }
 
-.item.disabled {
-  color: var(--text-3);
-  cursor: default;
-  pointer-events: none;
+.ctx-menu .item.danger .item-icon {
+  color: var(--danger);
 }
 
-.item-icon {
+.ctx-menu .item.disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.ctx-menu .item.disabled .item-icon {
+  color: var(--text-3);
+}
+
+.ctx-menu .item-icon {
   width: 14px;
   height: 14px;
   flex: none;
   color: var(--text-2);
 }
 
-.sep {
+.ctx-menu .item-icon-spacer {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.ctx-menu .sep {
   height: 1px;
   margin: 4px 6px;
   background: var(--divider);

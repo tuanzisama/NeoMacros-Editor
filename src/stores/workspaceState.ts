@@ -7,7 +7,7 @@
  */
 
 import { watch } from 'vue'
-import { editor, openFile } from './editor'
+import { editor, openFile, pinTab } from './editor'
 import { expandedIds } from './macros'
 import { treeSelection } from './filetree'
 import { workspace } from './workspace'
@@ -17,6 +17,7 @@ import { router } from '@/router'
 interface TabRef {
   path: string
   macroId: string
+  pinned?: boolean
 }
 
 interface WorkspaceSnapshot {
@@ -48,7 +49,9 @@ function capture(): WorkspaceSnapshot {
     route: current.name === 'connect' ? '' : current.fullPath,
     tabs: editor.tabs
       .filter((t) => !t.definition)
-      .map((t) => ({ path: t.path, macroId: t.macroId })),
+      .map((t) =>
+        t.pinned ? { path: t.path, macroId: t.macroId, pinned: true } : { path: t.path, macroId: t.macroId },
+      ),
     activePath: editor.activePath,
     expandedIds: [...expandedIds],
     treeSelection: treeSelection.value,
@@ -146,6 +149,7 @@ export async function restoreWorkspaceState(host: string): Promise<void> {
   for (const t of snap.tabs ?? []) {
     try {
       await openFile(t.path, t.macroId)
+      if (t.pinned) pinTab(t.path)
     } catch {
       /* 单个标签打开失败不阻断其余恢复 */
     }
@@ -157,7 +161,10 @@ export async function restoreWorkspaceState(host: string): Promise<void> {
 
 /** 注册持久化监听（App.vue setup 调用一次）：防抖 watch + 路由钩子 + 关页 flush */
 export function initWorkspaceState(): void {
-  watch(() => [editor.tabs.length, editor.activePath], scheduleSave)
+  watch(
+    () => [editor.tabs.map((t) => `${t.path}:${t.pinned ? 1 : 0}`).join('|'), editor.activePath],
+    scheduleSave,
+  )
   watch(expandedIds, scheduleSave)
   watch(treeSelection, scheduleSave)
   watch(

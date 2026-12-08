@@ -45,6 +45,7 @@ declare module 'vue' {
     ICodiconNewFile: typeof import('~icons/codicon/new-file')['default']
     ICodiconNewFolder: typeof import('~icons/codicon/new-folder')['default']
     ICodiconPackage: typeof import('~icons/codicon/package')['default']
+    ICodiconPinned: typeof import('~icons/codicon/pinned')['default']
     ICodiconPlay: typeof import('~icons/codicon/play')['default']
     ICodiconRefresh: typeof import('~icons/codicon/refresh')['default']
     ICodiconSearch: typeof import('~icons/codicon/search')['default']

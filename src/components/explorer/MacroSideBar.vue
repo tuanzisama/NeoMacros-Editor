@@ -32,6 +32,7 @@ import {
   opAvailable,
   pasteInto,
   renameNode,
+  revealFileRequest,
   treeSelection,
 } from '@/stores/filetree'
 import type { TreeNode } from '@/stores/filetree'
@@ -81,6 +82,29 @@ const SIDEBAR_TABS: TabDef[] = [
 function onTabSelect(id: string): void {
   tab.value = id as SidebarTab
 }
+
+const treeEl = ref<HTMLElement | null>(null)
+
+watch(
+  revealFileRequest,
+  async (req) => {
+    if (!req) return
+    tab.value = 'scripts'
+    await nextTick()
+    await nextTick()
+    const rows = treeEl.value?.querySelectorAll<HTMLElement>('.file-row[data-file-path]')
+    if (rows) {
+      for (const el of rows) {
+        if (el.dataset.filePath === req.path) {
+          el.scrollIntoView({ block: 'nearest' })
+          break
+        }
+      }
+    }
+    if (revealFileRequest.value?.token === req.token) revealFileRequest.value = null
+  },
+  { immediate: true },
+)
 
 /* ---- 需要迁移的包（D-13 入口） ---- */
 
@@ -439,8 +463,22 @@ const menuItems = computed<MenuItem[]>(() => {
       { id: 'new-file', label: '新建文件', icon: IconFilePlus, separatorBefore: true },
       { id: 'new-dir', label: '新建文件夹', icon: IconFolderPlus },
       { id: 'paste', label: '粘贴', icon: IconPaste, disabled: pasteDisabled.value },
-      { id: 'rename', label: '重命名', icon: IconPencil, disabled: !canMove, separatorBefore: true },
-      { id: 'delete', label: '删除', icon: IconTrash, danger: true, disabled: !canDelete },
+      {
+        id: 'rename',
+        label: '重命名',
+        icon: IconPencil,
+        disabled: !canMove,
+        disabledReason: !canMove ? 'mod 侧端点未实现' : undefined,
+        separatorBefore: true,
+      },
+      {
+        id: 'delete',
+        label: '删除',
+        icon: IconTrash,
+        danger: true,
+        disabled: !canDelete,
+        disabledReason: !canDelete ? 'mod 侧端点未实现' : undefined,
+      },
     ]
   }
   const manifest = isManifestFile(t.rel)
@@ -450,15 +488,29 @@ const menuItems = computed<MenuItem[]>(() => {
     { id: 'copy-abs-path', label: '复制绝对路径', icon: IconCopy },
     { id: 'reveal', label: '在本地打开', icon: IconFolder },
     { id: 'copy', label: '复制', icon: IconCopy, separatorBefore: true },
-    { id: 'cut', label: '剪切', icon: IconCut, disabled: manifest },
+    {
+      id: 'cut',
+      label: '剪切',
+      icon: IconCut,
+      disabled: manifest,
+      disabledReason: manifest ? '清单文件不可剪切' : undefined,
+    },
     {
       id: 'rename',
       label: '重命名',
       icon: IconPencil,
       disabled: manifest || !canMove,
+      disabledReason: manifest ? '清单文件不可重命名' : !canMove ? 'mod 侧端点未实现' : undefined,
       separatorBefore: true,
     },
-    { id: 'delete', label: '删除', icon: IconTrash, danger: true, disabled: manifest || !canDelete },
+    {
+      id: 'delete',
+      label: '删除',
+      icon: IconTrash,
+      danger: true,
+      disabled: manifest || !canDelete,
+      disabledReason: manifest ? '清单文件不可删除' : !canDelete ? 'mod 侧端点未实现' : undefined,
+    },
   ]
 })
 
@@ -669,7 +721,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
         </button>
       </div>
 
-      <div class="tree">
+      <div ref="treeEl" class="tree">
         <template v-if="!isEmpty">
           <!-- 需要迁移：横幅组 -->
           <template v-if="migrating.length > 0">
@@ -848,6 +900,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
                       isActiveFile(row.macro, row.node.rel) ||
                       treeSelection === filePath(row.macro, row.node.rel),
                   }"
+                  :data-file-path="filePath(row.macro, row.node.rel)"
                   :style="rowIndentStyle(row.depth, true)"
                   :title="filePath(row.macro, row.node.rel)"
                   draggable="true"
