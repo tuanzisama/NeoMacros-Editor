@@ -102,6 +102,15 @@ export function lastHost(): string {
   }
 }
 
+/** 清除 lastHost 记忆（移除当前实例时用；断开由调用方处理） */
+export function clearLastHost(): void {
+  try {
+    localStorage.removeItem(HOST_KEY)
+  } catch {
+    /* 忽略 */
+  }
+}
+
 /** 解析并清除深链参数（token 不进历史/日志） */
 export function consumeDeepLink(): DeepLink | null {
   const search = location.search.startsWith('?') ? location.search.slice(1) : ''

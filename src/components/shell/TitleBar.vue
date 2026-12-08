@@ -1,6 +1,62 @@
 <script setup lang="ts">
-import { connection, statusLabel } from '@/stores/connection'
+import { computed, ref } from 'vue'
+import { connection, statusLabel, disconnect } from '@/stores/connection'
 import { macros } from '@/stores/macros'
+import { sortedInstances, currentInstanceHost, switchInstance } from '@/stores/instances'
+import AppDropdownMenu from '@/components/ui/AppDropdownMenu.vue'
+import type { MenuItem } from '@/components/ui/AppDropdownMenu.vue'
+import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import InstanceManagerModal from '@/components/shell/InstanceManagerModal.vue'
+import IconServer from '~icons/codicon/server'
+import IconGear from '~icons/codicon/gear'
+import IconPlug from '~icons/codicon/plug'
+
+/** 当前实例 host（连接中优先，未连接取记忆 host） */
+const currentHost = computed(() => currentInstanceHost())
+
+const showManage = ref(false)
+const showDisconnectConfirm = ref(false)
+const canDisconnect = computed(
+  () => connection.sessionEstablished || connection.status === 'online',
+)
+
+const instanceItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = sortedInstances.value.map((e) => ({
+    id: `inst:${e.host}`,
+    label: e.host,
+    icon: IconServer,
+    checked: e.host === currentHost.value,
+  }))
+  items.push(
+    { id: 'manage', label: '管理实例…', icon: IconGear, separatorBefore: items.length > 0 },
+    {
+      id: 'disconnect',
+      label: '断开连接',
+      icon: IconPlug,
+      danger: true,
+      disabled: !canDisconnect.value,
+      separatorBefore: false,
+    },
+  )
+  return items
+})
+
+function onInstanceSelect(id: string): void {
+  if (id.startsWith('inst:')) {
+    switchInstance(id.slice(5))
+  } else if (id === 'manage') {
+    showManage.value = true
+  } else if (id === 'disconnect') {
+    showDisconnectConfirm.value = true
+  }
+}
+
+function confirmDisconnect(): void {
+  showDisconnectConfirm.value = false
+  // 主动断开：reconcile 会送回连接页；lastHost 保留供快速重连
+  disconnect()
+}
 </script>
 
 <template>
@@ -20,7 +76,32 @@ import { macros } from '@/stores/macros'
         :{{ macros.server?.port ?? '—' }}
       </span>
       <span v-else-if="connection.host" class="meta">{{ connection.host }}</span>
+
+      <!-- 实例切换器（右上角） -->
+      <AppDropdownMenu :items="instanceItems" align="end" @select="onInstanceSelect">
+        <button class="inst-btn" title="切换实例">
+          <i-codicon-server class="inst-icon" />
+          <span v-if="currentHost" class="inst-host">{{ currentHost }}</span>
+          <i-codicon-chevron-down class="inst-caret" />
+        </button>
+      </AppDropdownMenu>
     </div>
+
+    <InstanceManagerModal v-if="showManage" @close="showManage = false" />
+
+    <!-- 断开确认 -->
+    <AppModal
+      v-if="showDisconnectConfirm"
+      title="断开连接"
+      :width="380"
+      @close="showDisconnectConfirm = false"
+    >
+      <p>确定断开当前实例？断开后将返回连接页。</p>
+      <template #footer>
+        <AppButton variant="ghost" @click="showDisconnectConfirm = false">取消</AppButton>
+        <AppButton variant="danger" @click="confirmDisconnect">断开</AppButton>
+      </template>
+    </AppModal>
   </header>
 </template>
 
@@ -106,7 +187,9 @@ import { macros } from '@/stores/macros'
 .meta-side {
   flex: 1;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -117,5 +200,49 @@ import { macros } from '@/stores/macros'
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 实例切换器按钮（与连接胶囊同形） */
+.inst-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-2);
+  flex: none;
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.inst-btn:hover {
+  color: var(--text-1);
+  border-color: var(--border-strong);
+}
+
+.inst-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.inst-host {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inst-caret {
+  width: 10px;
+  height: 10px;
+  color: var(--text-3);
+  flex: none;
 }
 </style>

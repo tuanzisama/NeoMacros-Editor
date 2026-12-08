@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   cancelPairing,
   connection,
@@ -10,6 +11,9 @@ import {
 } from '@/stores/connection'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppInput from '@/components/ui/AppInput.vue'
+
+const route = useRoute()
+const router = useRouter()
 
 const hostInput = ref(connection.host || lastHost() || '127.0.0.1:9454')
 const connecting = ref(false)
@@ -70,6 +74,11 @@ async function doConnect(): Promise<void> {
           waitingConfirm.value = false
         }
       }
+    }
+    // 添加实例模式（?add=1，在线进入不掐断当前连接）：连接/配对完成后清标记，
+    // App.reconcileRoute 随即送回编辑器；status 本来就在线、无人再触发跳转
+    if (connection.status === 'online' && route.query.add) {
+      void router.replace({ path: '/connect' })
     }
   } catch (e) {
     connection.error = e instanceof Error ? e.message : String(e)

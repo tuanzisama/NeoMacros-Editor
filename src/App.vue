@@ -43,6 +43,8 @@ import { startTasks, stopTasks, bindTasksSse } from '@/stores/tasks'
 import { bindUpdateSse } from '@/stores/updates'
 import { bindMarketplaceSse, loadInstalled as loadMarketplaceInstalled } from '@/stores/marketplace'
 import { initAccount, handleOAuthPopupLanding, account } from '@/stores/account'
+import { upsertInstance } from '@/stores/instances'
+import { initWorkspaceState, restoreWorkspaceState } from '@/stores/workspaceState'
 import { sse } from '@/api/sse'
 import AccountModal from '@/components/account/AccountModal.vue'
 import ApiKeysModal from '@/components/account/ApiKeysModal.vue'
@@ -50,6 +52,9 @@ import MyPackagesModal from '@/components/account/MyPackagesModal.vue'
 
 const route = useRoute()
 const router = useRouter()
+
+// 工作区快照持久化（按实例）：防抖 watch + 路由钩子 + 关页 flush
+initWorkspaceState()
 
 // SSE 事件绑定（幂等注册）
 bindMacroSse()
@@ -109,7 +114,15 @@ function resetSidebarWidth(): void {
   settings.sidebarWidth = SIDEBAR_DEFAULT
 }
 
+/** 工作区快照按实例恢复：同会话经连接页换实例（不刷新）也要恢复新实例的工作区 */
+let restoredForHost = ''
+
 async function onOnline(): Promise<void> {
+  upsertInstance(connection.host)
+  if (restoredForHost !== connection.host) {
+    restoredForHost = connection.host
+    void restoreWorkspaceState(connection.host)
+  }
   await refresh()
   startLogs()
   startConsole()
@@ -185,13 +198,13 @@ onMounted(async () => {
 /** boot 完成后：会话失效（主动断开/解除配对/凭据失效降级）→ 连接页接管 */
 const booted = ref(false)
 
-/** 会话状态与路由对齐：未就绪→连接页；恢复在线且停留在连接页→回编辑器 */
+/** 会话状态与路由对齐：未就绪→连接页；恢复在线且停留在连接页→回编辑器（?add=1 添加实例模式除外） */
 function reconcileRoute(): void {
   if (connection.status !== 'online' && !connection.sessionEstablished && route.name !== 'connect') {
     void router.push({ name: 'connect' })
   }
   // 恢复在线：从连接页回到编辑器（守卫只拦导航，状态变化需主动跳）
-  if (connection.status === 'online' && route.name === 'connect') {
+  if (connection.status === 'online' && route.name === 'connect' && !route.query.add) {
     void router.push({ name: 'editor' })
   }
 }

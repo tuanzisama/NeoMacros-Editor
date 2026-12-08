@@ -55,7 +55,9 @@ function sessionReady(): boolean {
 
 router.beforeEach((to) => {
   if (sessionReady()) {
-    return to.name === 'connect' ? { name: 'editor' } : true
+    // 在线访问 /connect 跳回编辑器；?add=1 = 添加实例模式，允许停留（不掐断当前连接）
+    if (to.name === 'connect') return to.query.add ? true : { name: 'editor' }
+    return true
   }
   // 未就绪：有记忆 host 时放行（boot 自动连上次地址，连上留原页；失败由 App 补跳 /connect），
   // 无 host（全新访客）一律先到连接页
