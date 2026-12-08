@@ -124,13 +124,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppModal :title="mode === 'login' ? '登录 registry' : '注册 registry 账号'" :width="430" @close="closeLogin">
-    <p class="reg-hint mono">{{ getRegistryBaseUrl() }}</p>
+  <AppModal
+    :title="mode === 'login' ? '登录 registry' : '注册 registry 账号'"
+    size="sm"
+    @close="closeLogin"
+  >
+    <template #description>
+      <span class="mono reg-url">{{ getRegistryBaseUrl() }}</span>
+    </template>
 
-    <div class="mode-tabs">
-      <button class="mode-tab" :class="{ active: mode === 'login' }" @click="switchMode('login')">登录</button>
-      <button class="mode-tab" :class="{ active: mode === 'register' }" @click="switchMode('register')">注册</button>
-    </div>
+    <template #subheader>
+      <div class="mode-tabs">
+        <button class="mode-tab" :class="{ active: mode === 'login' }" @click="switchMode('login')">登录</button>
+        <button class="mode-tab" :class="{ active: mode === 'register' }" @click="switchMode('register')">注册</button>
+      </div>
+    </template>
 
     <form class="auth-form" @submit.prevent="submit">
       <label class="field">
@@ -178,10 +186,6 @@ onBeforeUnmount(() => {
       使用 GitHub 登录
     </AppButton>
     <p class="oauth-hint">GitHub 首次登录将自动创建账号（用户名取自 GitHub handle），发布前可在账号设置中修改一次。</p>
-
-    <template #footer>
-      <AppButton variant="ghost" @click="closeLogin">取消</AppButton>
-    </template>
   </AppModal>
 </template>
 
@@ -190,12 +194,8 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
 }
 
-.reg-hint {
-  margin: 0 0 10px;
-  font-size: 10.5px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.reg-url {
+  font-size: 11.5px;
 }
 
 .mode-tabs {
@@ -204,7 +204,6 @@ onBeforeUnmount(() => {
   padding: 2px;
   border-radius: var(--radius-sm);
   background: var(--control);
-  margin-bottom: 12px;
 }
 
 .mode-tab {
@@ -226,6 +225,11 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* 间距由 .auth-form 的 gap 统一承担，屏蔽全局 .field 的 margin-bottom */
+.auth-form .field {
+  margin-bottom: 0;
 }
 
 .field {

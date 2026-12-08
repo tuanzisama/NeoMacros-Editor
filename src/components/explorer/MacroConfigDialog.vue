@@ -254,7 +254,13 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
 </script>
 
 <template>
-  <AppModal title="配置" :width="540" @close="emit('close')">
+  <AppModal
+    title="配置"
+    size="md"
+    :description="macro.packageId || macro.id"
+    :dismissible="!saving"
+    @close="emit('close')"
+  >
     <div v-if="loading" class="hint">读取中…</div>
 
     <!-- 旧版 yml 清单：先迁移 -->
@@ -487,9 +493,7 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
 </template>
 
 <style scoped>
-.field {
-  margin-bottom: 12px;
-}
+/* .field 的布局与 label 排版由全局规则承担，这里只做局部补充 */
 
 .field-grid {
   display: flex;
@@ -499,13 +503,6 @@ const LIFECYCLE_OPTIONS: SelectOption[] = Object.entries(LIFECYCLE_LABELS).map((
 .field-grid .field {
   flex: 1;
   min-width: 0;
-}
-
-.field label {
-  display: block;
-  font-size: 12px;
-  color: var(--text-2);
-  margin-bottom: 4px;
 }
 
 .identity-banner {
@@ -545,11 +542,7 @@ textarea.desc-input {
 .hint {
   font-size: 11px;
   color: var(--text-3);
-  margin: 8px 0 0;
-}
-
-.field .hint {
-  margin-top: 4px;
+  line-height: 1.5;
 }
 
 .error-text {

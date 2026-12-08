@@ -17,11 +17,12 @@ const minePreview = computed(() => preview(props.tab.buffer))
 </script>
 
 <template>
-  <AppModal title="文件冲突" :width="560" @close="dismissConflict(props.tab.path)">
-    <p class="lead">
-      「{{ props.tab.title }}」已被其他地方修改（游戏内编辑器、另一台设备或直接改文件）。
-      你的缓冲内容与服务端不一致。
-    </p>
+  <AppModal
+    title="文件冲突"
+    size="lg"
+    :description="`「${props.tab.title}」已被其他地方修改（游戏内编辑器、另一台设备或直接改文件），你的缓冲内容与服务端不一致。`"
+    @close="dismissConflict(props.tab.path)"
+  >
     <div class="diff-hint">
       <div class="col">
         <div class="col-head">服务端当前内容（前 8 行）</div>
@@ -32,8 +33,10 @@ const minePreview = computed(() => preview(props.tab.buffer))
         <pre>{{ minePreview }}</pre>
       </div>
     </div>
-    <template #footer>
+    <template #footer-left>
       <AppButton variant="ghost" @click="dismissConflict(props.tab.path)">取消</AppButton>
+    </template>
+    <template #footer>
       <AppButton @click="resolveConflict(props.tab.path, 'takeServer')">
         取服务端内容
       </AppButton>
@@ -45,12 +48,6 @@ const minePreview = computed(() => preview(props.tab.buffer))
 </template>
 
 <style scoped>
-.lead {
-  margin: 0 0 12px;
-  line-height: 1.7;
-  color: var(--text-2);
-}
-
 .diff-hint {
   display: grid;
   grid-template-columns: 1fr 1fr;

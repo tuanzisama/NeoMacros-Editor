@@ -4,7 +4,7 @@
  * 「验证并添加」——走 mod 的 sources 端点做 registry-info 探测与 /-/v1/login 换 token，
  * 错误契约英文直出）；旧 headers 编辑保留（通用兜底）；registry 源显示实例名/能力徽标。
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   createSource,
   editSource,
@@ -21,6 +21,8 @@ import AppCheckbox from '@/components/ui/AppCheckbox.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 
 const emit = defineEmits<{ close: [] }>()
+
+const sourceCount = computed(() => marketplace.sources.length)
 
 interface HeaderDraft {
   key: string
@@ -190,7 +192,7 @@ async function onRefreshOne(id: string): Promise<void> {
 </script>
 
 <template>
-  <AppModal title="管理市场来源" :width="640" @close="emit('close')">
+  <AppModal title="管理市场来源" size="lg" @close="emit('close')">
     <div class="sources-list">
       <div v-for="(src, idx) in marketplace.sources" :key="src.id" class="source-item">
         <template v-if="editingId === src.id">
@@ -372,6 +374,9 @@ async function onRefreshOne(id: string): Promise<void> {
       <p v-if="addError" class="error-text">{{ addError }}</p>
     </div>
 
+    <template #footer-left>
+      共 {{ sourceCount }} 个来源
+    </template>
     <template #footer>
       <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
     </template>
@@ -383,13 +388,12 @@ async function onRefreshOne(id: string): Promise<void> {
   font-family: var(--font-mono);
 }
 
+/* 滚动统一交给 .modal-body，这里不再自设 max-height 造成双滚动条 */
 .sources-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 280px;
-  overflow-y: auto;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .source-item {
@@ -469,7 +473,7 @@ async function onRefreshOne(id: string): Promise<void> {
 .cred-row {
   display: flex;
   gap: 10px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .advanced {
@@ -559,6 +563,14 @@ async function onRefreshOne(id: string): Promise<void> {
 .field-row {
   display: flex;
   gap: 10px;
+  margin-bottom: 10px;
+}
+
+/* 行内字段间距由 .field-row/.cred-row 的 gap/margin 承担，屏蔽全局 .field 的 margin-bottom */
+.field-row .field,
+.cred-row .field,
+.edit-form .field {
+  margin-bottom: 0;
 }
 
 .grow {
@@ -680,6 +692,7 @@ async function onRefreshOne(id: string): Promise<void> {
 }
 
 .error-text {
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--danger);
 }

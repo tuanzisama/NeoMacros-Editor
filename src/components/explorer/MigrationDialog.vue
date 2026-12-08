@@ -179,7 +179,13 @@ function close(): void {
 </script>
 
 <template>
-  <AppModal title="迁移到包模型" :width="760" @close="close">
+  <AppModal
+    title="迁移到包模型"
+    size="xl"
+    :description="macro.packageId || macro.id"
+    :dismissible="!applying"
+    @close="close"
+  >
     <!-- 已是包格式 -->
     <div v-if="notNeeded" class="ok-box">
       <i-codicon-check />
@@ -274,7 +280,9 @@ function close(): void {
     </div>
 
     <template #footer>
-      <AppButton variant="ghost" @click="close">取消</AppButton>
+      <AppButton variant="ghost" @click="close">
+        {{ plan && !notNeeded && !applied ? '取消' : '关闭' }}
+      </AppButton>
       <AppButton v-if="plan && !notNeeded && !applied" variant="primary" :disabled="applying" @click="run">
         <i-codicon-arrow-circle-up class="btn-icon" />
         {{ applying ? '迁移中…' : '执行迁移' }}
@@ -285,7 +293,6 @@ function close(): void {
 
 <style scoped>
 .hint {
-  padding: 14px;
   font-size: 12px;
   color: var(--text-3);
 }

@@ -145,7 +145,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
     <AppModal
       v-if="closeCandidate"
       :title="`关闭「${closeCandidate.title}」`"
-      :width="420"
+      size="sm"
       @close="closeCandidate = null"
     >
       <p>有未保存的更改，关闭前要保存吗？</p>

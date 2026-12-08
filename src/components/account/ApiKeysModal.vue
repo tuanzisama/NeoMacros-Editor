@@ -96,11 +96,12 @@ onMounted(load)
 </script>
 
 <template>
-  <AppModal title="我的 API keys" :width="520" @close="emit('close')">
-    <p class="page-hint">
-      API key 用于 editor 数据面（发布、我的包）与「给市场源用的下载 token」。
-      <template v-if="account.user">当前账号：<strong>@{{ account.user.username }}</strong></template>
-    </p>
+  <AppModal title="我的 API keys" size="md" @close="emit('close')">
+    <template #description>
+      API key 用于 editor 数据面（发布、我的包）与「给市场源用的下载 token」。<template
+        v-if="account.user"
+      >当前账号：<strong>@{{ account.user.username }}</strong></template>
+    </template>
 
     <!-- 一次性全文卡片 -->
     <div v-if="freshKey" class="fresh-key">
@@ -147,8 +148,10 @@ onMounted(load)
         </div>
       </template>
     </div>
-    <p class="page-hint">撤销 editor 正在使用的 key 会导致 registry 数据面 401（下次请求会弹出重新登录）。</p>
 
+    <template #footer-left>
+      撤销 editor 正在使用的 key 会导致 registry 数据面 401（下次请求会弹出重新登录）。
+    </template>
     <template #footer>
       <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
     </template>
@@ -158,13 +161,6 @@ onMounted(load)
 <style scoped>
 .mono {
   font-family: var(--font-mono);
-}
-
-.page-hint {
-  margin: 0 0 12px;
-  font-size: 11.5px;
-  color: var(--text-3);
-  line-height: 1.7;
 }
 
 .fresh-key {

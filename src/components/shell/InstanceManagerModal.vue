@@ -21,8 +21,6 @@ const removeTarget = ref<string | null>(null)
 const removeTargetIsCurrent = computed(() => removeTarget.value !== null && removeTarget.value === currentHost.value)
 
 function askRemove(host: string): void {
-  // TODO(debug): 验证后移除
-  console.log('[askRemove]', host)
   removeTarget.value = host
 }
 
@@ -63,7 +61,7 @@ function addInstance(): void {
 </script>
 
 <template>
-  <AppModal title="管理实例" :width="640" @close="emit('close')">
+  <AppModal title="管理实例" size="lg" @close="emit('close')">
     <div class="inst-list">
       <p v-if="rows.length === 0" class="empty">暂无实例记录，连接过一个 NeoMacros 实例后会出现在这里。</p>
 
@@ -91,26 +89,29 @@ function addInstance(): void {
       </div>
     </div>
 
+    <template #footer-left>
+      {{ rows.length }} 个实例
+    </template>
     <template #footer>
       <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
       <AppButton variant="primary" @click="addInstance">添加实例…</AppButton>
     </template>
+  </AppModal>
 
-    <!-- 添加实例子弹窗（叠于本弹窗之上）；关闭后刷新配对状态与列表 -->
-    <InstanceAddModal v-if="showAdd" @close="showAdd = false; void loadPairInfo()" />
+  <!-- 添加实例子弹窗（与主弹窗同级，避免嵌套遮罩叠黑）；关闭后刷新配对状态与列表 -->
+  <InstanceAddModal v-if="showAdd" @close="showAdd = false; void loadPairInfo()" />
 
-    <!-- 移除二次确认 -->
-    <AppModal v-if="removeTarget" title="移除实例" :width="400" @close="removeTarget = null">
-      <p>
-        确定移除 {{ removeTarget }}？
-        <template v-if="removeTargetIsCurrent">该实例当前已连接，移除后将断开并返回连接页。</template>
-        <template v-else>仅从列表移除，配对凭据保留，重新添加无需重新配对。</template>
-      </p>
-      <template #footer>
-        <AppButton variant="ghost" @click="removeTarget = null">取消</AppButton>
-        <AppButton variant="danger" @click="confirmRemove">移除</AppButton>
-      </template>
-    </AppModal>
+  <!-- 移除二次确认 -->
+  <AppModal v-if="removeTarget" title="移除实例" size="sm" @close="removeTarget = null">
+    <p>
+      确定移除 {{ removeTarget }}？
+      <template v-if="removeTargetIsCurrent">该实例当前已连接，移除后将断开并返回连接页。</template>
+      <template v-else>仅从列表移除，配对凭据保留，重新添加无需重新配对。</template>
+    </p>
+    <template #footer>
+      <AppButton variant="ghost" @click="removeTarget = null">取消</AppButton>
+      <AppButton variant="danger" @click="confirmRemove">移除</AppButton>
+    </template>
   </AppModal>
 </template>
 

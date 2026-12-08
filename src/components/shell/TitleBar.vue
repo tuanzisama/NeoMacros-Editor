@@ -93,7 +93,7 @@ function confirmDisconnect(): void {
     <AppModal
       v-if="showDisconnectConfirm"
       title="断开连接"
-      :width="380"
+      size="sm"
       @close="showDisconnectConfirm = false"
     >
       <p>确定断开当前实例？断开后将返回连接页。</p>

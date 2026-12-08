@@ -652,7 +652,13 @@ function fmtBytes(n: number): string {
     </div>
 
     <!-- 卸载确认（被依赖时 409 in_use → 列出 dependents，强制需勾选） -->
-    <AppModal v-if="confirmUninstall" title="确认卸载脚本" :width="460" @close="confirmUninstall = false">
+    <AppModal
+      v-if="confirmUninstall"
+      title="确认卸载脚本"
+      size="sm"
+      :dismissible="!uninstalling"
+      @close="confirmUninstall = false"
+    >
       <p>
         确定卸载 <strong class="mono">{{ detail.id }}</strong>？这将删除宏目录及其启停/键位配置，且无法恢复。
       </p>

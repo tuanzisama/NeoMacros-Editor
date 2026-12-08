@@ -47,7 +47,7 @@ async function submit(overwrite = false): Promise<void> {
 </script>
 
 <template>
-  <AppModal title="从 URL 直接安装（.tar.gz）" :width="500" @close="emit('close')">
+  <AppModal title="从 URL 直接安装（.tar.gz）" size="md" :dismissible="!submitting" @close="emit('close')">
     <div class="field">
       <label>.tar.gz 脚本包地址</label>
       <AppInput
@@ -104,7 +104,7 @@ async function submit(overwrite = false): Promise<void> {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   margin-top: 6px;
 }
@@ -140,6 +140,7 @@ async function submit(overwrite = false): Promise<void> {
 }
 
 .error-text {
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--danger);
 }

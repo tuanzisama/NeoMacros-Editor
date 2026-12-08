@@ -213,7 +213,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <AppModal title="新建宏" :width="500" @close="close">
+  <AppModal title="新建宏" size="md" :dismissible="!submitting" @close="close">
     <div class="identity-grid">
       <div class="field">
         <label>作者（author）<span class="req">*</span></label>
@@ -291,6 +291,11 @@ async function submit(): Promise<void> {
   gap: 10px;
 }
 
+/* 网格内间距由 gap 承担，屏蔽全局 .field 的 margin-bottom */
+.identity-grid .field {
+  margin-bottom: 0;
+}
+
 .req {
   color: var(--danger);
   margin-left: 2px;
@@ -334,10 +339,6 @@ async function submit(): Promise<void> {
   font-size: 11px;
   color: var(--text-3);
   line-height: 1.5;
-}
-
-.field .hint {
-  margin-top: 4px;
 }
 
 .error-text {

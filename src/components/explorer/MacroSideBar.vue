@@ -892,7 +892,7 @@ async function onDrop(e: DragEvent, row: Row): Promise<void> {
       @close="migrationTarget = null"
     />
 
-    <AppModal v-if="confirmTarget" title="删除" :width="420" @close="confirmTarget = null">
+    <AppModal v-if="confirmTarget" title="删除" size="sm" @close="confirmTarget = null">
       <p>
         确定删除
         <b class="mono">{{ confirmTarget.isDir ? '目录' : '文件' }} {{ confirmTarget.rel }}</b> 吗？

@@ -58,7 +58,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <AppModal title="添加实例" :width="420" @close="emit('close')">
+  <AppModal title="添加实例" size="sm" :dismissible="!busy" @close="emit('close')">
     <div class="field">
       <label>实例地址</label>
       <AppInput v-model="hostInput" class="mono" placeholder="127.0.0.1:9454" @keydown.enter="doConnect" />
@@ -77,17 +77,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
-}
-
-.field label {
-  font-size: 12px;
-  color: var(--text-2);
-}
+/* .field 布局与 label 排版由全局规则承担 */
 
 .mono {
   font-family: var(--font-mono);

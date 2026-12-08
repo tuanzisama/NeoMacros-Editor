@@ -185,7 +185,13 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 </script>
 
 <template>
-  <AppModal :title="modalTitle" :width="580" @close="emit('close')">
+  <AppModal
+    :title="modalTitle"
+    size="lg"
+    :description="`${intent.scriptId} · v${intent.version}`"
+    :dismissible="!submitting"
+    @close="emit('close')"
+  >
     <div class="summary-box">
       <div class="kv-row">
         <span class="k">脚本</span>
@@ -740,6 +746,7 @@ async function inspectModifiedFile(relPath: string): Promise<void> {
 }
 
 .error-text {
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--danger);
 }

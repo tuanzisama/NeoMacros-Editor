@@ -204,18 +204,20 @@ requireSignIn()
 </script>
 
 <template>
-  <AppModal title="发布到 registry" :width="640" @close="emit('close')">
-    <!-- 步骤条 -->
-    <ol class="stepper">
-      <li
-        v-for="(label, i) in STEPS"
-        :key="label"
-        class="step-chip"
-        :class="{ active: step === i + 1, done: step > i + 1 }"
-      >
-        {{ i + 1 }}. {{ label }}
-      </li>
-    </ol>
+  <AppModal title="发布到 registry" size="lg" :dismissible="!busy" @close="emit('close')">
+    <!-- 步骤条（固定区：不随正文滚动） -->
+    <template #subheader>
+      <ol class="stepper">
+        <li
+          v-for="(label, i) in STEPS"
+          :key="label"
+          class="step-chip"
+          :class="{ active: step === i + 1, done: step > i + 1 }"
+        >
+          {{ i + 1 }}. {{ label }}
+        </li>
+      </ol>
+    </template>
 
     <!-- ① 选包 -->
     <div v-if="step === 1" class="pane">
@@ -312,9 +314,6 @@ requireSignIn()
     <div v-else-if="step === 5" class="pane">
       <div v-if="busy" class="dim">上传中…（PUT {{ registryConfig.baseUrl }}/packages/{{ selectedId }}）</div>
       <p v-else-if="error" class="error-text">{{ error }}</p>
-      <template v-if="error && !busy">
-        <AppButton variant="ghost" @click="goBack">返回重试</AppButton>
-      </template>
     </div>
 
     <!-- ⑥ 成功 -->
@@ -327,7 +326,14 @@ requireSignIn()
         <span>包</span><span class="mono">{{ published.id }}</span>
         <span>版本</span><span class="mono">v{{ published.version }}</span>
       </dl>
-      <div class="success-actions">
+    </div>
+
+    <!-- 底部推进按钮：左侧返回，右侧主操作 -->
+    <template v-if="step > 1 && step < 6" #footer-left>
+      <AppButton variant="ghost" :disabled="busy" @click="goBack">上一步</AppButton>
+    </template>
+    <template #footer>
+      <template v-if="step === 6">
         <AppButton variant="ghost" @click="openPackument">
           <i-codicon-link-external />
           查看 packument
@@ -336,14 +342,13 @@ requireSignIn()
           <i-codicon-refresh />
           完成并刷新市场源
         </AppButton>
-      </div>
-    </div>
-
-    <!-- 底部推进按钮 -->
-    <template v-if="step < 6" #footer>
-      <AppButton v-if="step > 1" variant="ghost" :disabled="busy" @click="goBack">上一步</AppButton>
-      <span class="spacer" />
-      <AppButton v-if="step === 1" variant="primary" :disabled="!selectedId || !authorSegmentOk" @click="toStatus">
+      </template>
+      <AppButton
+        v-else-if="step === 1"
+        variant="primary"
+        :disabled="!selectedId || !authorSegmentOk"
+        @click="toStatus"
+      >
         下一步：前置检查
       </AppButton>
       <AppButton v-else-if="step === 2" variant="primary" :disabled="!status?.ok" @click="toFill">
@@ -366,7 +371,7 @@ requireSignIn()
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0 0 14px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -394,7 +399,7 @@ requireSignIn()
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 220px;
+  min-height: 200px;
 }
 
 .pane-hint {
@@ -543,7 +548,7 @@ requireSignIn()
   font-size: 12px;
 }
 
-.kv > span:first-child {
+.kv > span:nth-child(odd) {
   color: var(--text-3);
 }
 
@@ -582,19 +587,9 @@ requireSignIn()
   font-size: 12px;
 }
 
-.success-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 6px;
-}
-
 /* AppButton 内图标：14px（按钮档） */
 .app-btn svg {
   width: 14px;
   height: 14px;
-}
-
-.spacer {
-  flex: 1;
 }
 </style>

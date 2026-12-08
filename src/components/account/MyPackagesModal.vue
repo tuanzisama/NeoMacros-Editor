@@ -158,11 +158,11 @@ onMounted(load)
 </script>
 
 <template>
-  <AppModal title="我的包" :width="660" @close="emit('close')">
-    <p class="page-hint">
+  <AppModal title="我的包" size="lg" @close="emit('close')">
+    <template #description>
       <template v-if="owner">发布者 <strong>@{{ owner }}</strong> 名下的全部包（含私有）。</template>
       弃用会显示在市场详情页横幅；撤回仅限发布后 72 小时内，且不能正被其他包依赖。
-    </p>
+    </template>
 
     <div v-if="loading" class="dim center">读取中…</div>
     <div v-else-if="error" class="error-text">{{ error }}</div>
@@ -244,40 +244,43 @@ onMounted(load)
       </div>
     </template>
 
-    <!-- deprecate 弹层 -->
-    <AppModal v-if="depTarget.pkg" :title="`弃用设置：${depTarget.pkg.id}`" :width="440" @close="depTarget.pkg = null">
-      <label class="check-row">
-        <AppCheckbox v-model="depTarget.allVersions" />
-        <span>整包弃用（全部版本）</span>
-      </label>
-      <label class="field">
-        <span>弃用消息（留空 = 取消弃用）</span>
-        <AppInput v-model="depTarget.message" placeholder="此包已停止维护，请迁移到 …" />
-      </label>
-      <template #footer>
-        <AppButton variant="ghost" @click="depTarget.pkg = null">取消</AppButton>
-        <AppButton variant="primary" :disabled="busyId === depTarget.pkg.id" @click="onDeprecate">
-          {{ busyId === depTarget.pkg.id ? '提交中…' : '提交' }}
-        </AppButton>
-      </template>
-    </AppModal>
-
-    <!-- unpublish 409 depended_on -->
-    <AppModal v-if="dependents" title="无法撤回：该版本正被依赖" :width="460" @close="dependents = null">
-      <p>
-        <span class="mono">{{ dependents.packageId }}</span> v{{ dependents.version }} 被
-        {{ dependents.list.length }} 个包的依赖范围命中（409 depended_on）：
-      </p>
-      <ul class="dep-list">
-        <li v-for="d in dependents.list" :key="d" class="mono">{{ d }}</li>
-      </ul>
-      <template #footer>
-        <AppButton variant="ghost" @click="dependents = null">知道了</AppButton>
-      </template>
-    </AppModal>
-
+    <template #footer-left>
+      {{ packages.length }} 个包
+    </template>
     <template #footer>
       <AppButton variant="ghost" @click="emit('close')">关闭</AppButton>
+    </template>
+  </AppModal>
+
+  <!-- deprecate 弹层（与主弹窗同级，避免嵌套遮罩叠黑） -->
+  <AppModal v-if="depTarget.pkg" :title="`弃用设置：${depTarget.pkg.id}`" size="sm" @close="depTarget.pkg = null">
+    <label class="check-row">
+      <AppCheckbox v-model="depTarget.allVersions" />
+      <span>整包弃用（全部版本）</span>
+    </label>
+    <label class="field">
+      <span>弃用消息（留空 = 取消弃用）</span>
+      <AppInput v-model="depTarget.message" placeholder="此包已停止维护，请迁移到 …" />
+    </label>
+    <template #footer>
+      <AppButton variant="ghost" @click="depTarget.pkg = null">取消</AppButton>
+      <AppButton variant="primary" :disabled="busyId === depTarget.pkg.id" @click="onDeprecate">
+        {{ busyId === depTarget.pkg.id ? '提交中…' : '提交' }}
+      </AppButton>
+    </template>
+  </AppModal>
+
+  <!-- unpublish 409 depended_on -->
+  <AppModal v-if="dependents" title="无法撤回：该版本正被依赖" size="sm" @close="dependents = null">
+    <p>
+      <span class="mono">{{ dependents.packageId }}</span> v{{ dependents.version }} 被
+      {{ dependents.list.length }} 个包的依赖范围命中（409 depended_on）：
+    </p>
+    <ul class="dep-list">
+      <li v-for="d in dependents.list" :key="d" class="mono">{{ d }}</li>
+    </ul>
+    <template #footer>
+      <AppButton variant="ghost" @click="dependents = null">知道了</AppButton>
     </template>
   </AppModal>
 </template>
@@ -285,13 +288,6 @@ onMounted(load)
 <style scoped>
 .mono {
   font-family: var(--font-mono);
-}
-
-.page-hint {
-  margin: 0 0 14px;
-  font-size: 11.5px;
-  color: var(--text-3);
-  line-height: 1.7;
 }
 
 .center {

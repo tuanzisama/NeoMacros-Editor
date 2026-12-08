@@ -38,7 +38,7 @@ async function doDelete(): Promise<void> {
 </script>
 
 <template>
-  <AppModal title="删除宏" :width="440" @close="close">
+  <AppModal title="删除宏" size="sm" :dismissible="!deleting" @close="close">
     <p>
       确定删除宏 <b class="mono">{{ target?.id }}</b> 吗？
     </p>
@@ -56,10 +56,7 @@ async function doDelete(): Promise<void> {
 </template>
 
 <style scoped>
-p {
-  margin: 0 0 10px;
-  line-height: 1.7;
-}
+/* 段落边距/行高由全局 .modal-body > p 规则统一承担 */
 
 .mono {
   font-family: var(--font-mono);

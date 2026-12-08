@@ -53,6 +53,14 @@
   --scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
 
+  /* 模态浮层 */
+  --modal-backdrop: rgba(0, 0, 0, 0.62);
+  --modal-footer-bg: rgba(255, 255, 255, 0.02);
+  --modal-shadow:
+    0 24px 64px -12px rgba(0, 0, 0, 0.72),
+    0 8px 20px -6px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
   /* 几何（VS Code 式微圆角） */
   --radius-sm: 2px;
   --radius-md: 3px;
@@ -116,4 +124,11 @@
 
   --scrollbar-thumb: rgba(0, 0, 0, 0.18);
   --scrollbar-thumb-hover: rgba(0, 0, 0, 0.32);
+
+  /* 模态浮层 */
+  --modal-backdrop: rgba(15, 17, 21, 0.32);
+  --modal-footer-bg: #fafafa;
+  --modal-shadow:
+    0 24px 56px -12px rgba(0, 0, 0, 0.16),
+    0 6px 16px -4px rgba(0, 0, 0, 0.08);
 }
