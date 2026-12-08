@@ -88,7 +88,7 @@ function themeColors(): { text: string; grid: string } {
 const PALETTE = computed<string[]>(() => {
   void resolvedTheme.value // 依赖主题：切换后重算（chips 边框同步刷新）
   return [
-    tokenColor('--accent', '#94d23d'),
+    tokenColor('--success', '#3fb950'),
     tokenColor('--warning', '#d29922'),
     tokenColor('--danger', '#f85149'),
     tokenColor('--text-1', '#cccccc'),
@@ -160,7 +160,7 @@ function scriptsSeriesData(taskIds: number[]): UplotData {
 
 /** JVM 三系列颜色（取自令牌：已用=品牌绿 / 已提交=中性灰 / 上限=琥珀虚线） */
 const JVM_COLORS = computed(() => ({
-  used: tokenColor('--accent', '#94d23d'),
+  used: tokenColor('--success', '#3fb950'),
   committed: tokenColor('--text-2', '#9d9d9d'),
   max: tokenColor('--warning', '#d29922'),
 }))
@@ -184,7 +184,7 @@ function rebuildCharts(): void {
     jvmEl.value,
   )
   graalChart = new uPlot(
-    baseOpts(110, [{}, bytesSeries('GraalJS 合计', tokenColor('--accent', '#94d23d'))]),
+    baseOpts(110, [{}, bytesSeries('GraalJS 合计', tokenColor('--success', '#3fb950'))]),
     graalSeriesData() as unknown as uPlot.AlignedData,
     graalEl.value,
   )

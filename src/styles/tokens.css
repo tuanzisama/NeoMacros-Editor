@@ -14,27 +14,27 @@
   --bg-elevated: #202020;     /* 卡片 / 模态 / 输入框 */
   --bg-elevated-2: #282828;   /* 悬浮层 / 下拉 / 菜单 */
 
-  /* 交互态（绿主调） */
+  /* 交互态（无彩色：黑白 alpha） */
   --hover: rgba(255, 255, 255, 0.065);
-  --active: rgba(148, 210, 61, 0.16);
-  --selected: rgba(148, 210, 61, 0.24);
+  --active: rgba(255, 255, 255, 0.1);
+  --selected: rgba(255, 255, 255, 0.14);
 
   /* 线与分隔 */
   --border: #2b2b2b;
   --border-strong: rgba(255, 255, 255, 0.16);
   --divider: #262626;
 
-  /* 品牌与语义色（品牌绿 #94d23d；红仅作破坏性警示。
-     亮底色 → on-accent 用深字，白字对比不达标） */
-  --accent: #94d23d;          /* 指示 / 焦点 / 链接 */
-  --accent-strong: #94d23d;   /* 实心按钮底（配 --on-accent 深字） */
-  --accent-hover: #a5e155;
-  --success: #94d23d;
+  /* 极简无彩色（Vercel 风）：accent 系即前景灰阶，主按钮=近白底深字；
+     彩色仅存于语义（success 绿 / danger 红 / warning 琥珀） */
+  --accent: #d6d6d6;          /* 指示 / 焦点 / 链接（浅灰） */
+  --accent-strong: #e8e8e8;   /* 实心主按钮底（近白，配深字） */
+  --accent-hover: #cfcfcf;    /* 主按钮悬停（Vercel 式变暗） */
+  --success: #3fb950;
   --danger: #f85149;
   --warning: #d29922;
 
   /* 品牌色/语义色之上的文字 */
-  --on-accent: #161d09;
+  --on-accent: #111111;
   --on-danger: #ffffff;
 
   /* 文字三级 */
@@ -47,7 +47,7 @@
   --control-hover: rgba(255, 255, 255, 0.16);
 
   /* 焦点描边（VS Code 式 1px 内描边，非外发光） */
-  --focus: #94d23d;
+  --focus: #d6d6d6;
 
   /* 滚动条 */
   --scrollbar-thumb: rgba(255, 255, 255, 0.16);
@@ -87,23 +87,22 @@
   --bg-elevated-2: #ffffff;
 
   --hover: rgba(0, 0, 0, 0.05);
-  --active: rgba(148, 210, 61, 0.1);
-  --selected: rgba(148, 210, 61, 0.18);
+  --active: rgba(0, 0, 0, 0.06);
+  --selected: rgba(0, 0, 0, 0.1);
 
   --border: #e5e5e5;
   --border-strong: #d4d4d4;
   --divider: #ececec;
 
-  /* 浅色主题品牌绿同用 #94d23d 原色（用户拍板：不做对比度调整的加深变体）；
-     hover 仅做同色相微暗以保留交互反馈；on-accent 保持深字（白字在亮绿上不可读） */
-  --accent: #94d23d;
-  --accent-strong: #94d23d;
-  --accent-hover: #86c236;
-  --success: #94d23d;
+  /* 极简无彩色（Vercel 风）：主按钮=近黑底白字；语义色保留彩色 */
+  --accent: #444444;          /* 指示 / 焦点 / 链接（深灰） */
+  --accent-strong: #1f2328;   /* 实心主按钮底（近黑，配白字） */
+  --accent-hover: #383e45;
+  --success: #1a7f37;
   --danger: #cf222e;
   --warning: #9a6700;
 
-  --on-accent: #161d09;
+  --on-accent: #ffffff;
   --on-danger: #ffffff;
 
   --text-1: #3b3b3b;
@@ -113,7 +112,7 @@
   --control: rgba(0, 0, 0, 0.05);
   --control-hover: rgba(0, 0, 0, 0.09);
 
-  --focus: #94d23d;
+  --focus: #444444;
 
   --scrollbar-thumb: rgba(0, 0, 0, 0.18);
   --scrollbar-thumb-hover: rgba(0, 0, 0, 0.32);
